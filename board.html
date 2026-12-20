@@ -97,6 +97,31 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
   grid-template-columns:minmax(var(--side-min), 1fr) var(--board-col) minmax(var(--side-min), 1fr);
   grid-template-areas:"left board right"; }
 #boardPanel { grid-area:board; min-width:0; }
+/* #3760: Duolingo board theme. Hidden unless the boardTheme setting is on; original art, no Duolingo assets. */
+#duoHeader { width:var(--duo-width, 100%); max-width:600px; margin:0 auto 12px; font-family:system-ui, "Segoe UI", sans-serif; }
+#duoHeader[hidden] { display:none; }
+#duoBar { display:flex; align-items:stretch; border:2px solid #e5e5e5; border-radius:999px; background:#fff; font-weight:800; font-size:15px; letter-spacing:.03em; overflow:hidden; }
+#duoPoints, #duoClock { flex:1 1 50%; padding:8px 14px; text-align:center; font-variant-numeric:tabular-nums; }
+#duoPoints { color:#58a700; border-right:2px solid #e5e5e5; }
+#duoPoints::before { content:"\25B2\00a0"; font-size:12px; }
+#duoClock { color:#8fa3ad; }
+#duoClock.duoLow { color:#ea2b2b; }
+#duoTitle { margin:14px 0 8px; font-size:28px; font-weight:800; color:var(--text-primary, #eee); }
+#duoCoach { display:flex; align-items:center; gap:12px; }
+#duoRobot { flex:0 0 76px; width:76px; height:76px; }
+#duoBubble { position:relative; flex:1 1 auto; padding:12px 16px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; min-height:1.4em; }
+#duoBubble::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
+body.duoTheme #boardPanel { color:#3c3c3c; }
+#duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#d7ffb8; color:#58a700; box-shadow:0 -2px 0 rgba(0,0,0,.04); }
+#duoBanner[hidden] { display:none; }
+#duoBanner.duoLoss { background:#ffdfe0; color:#ea2b2b; }
+#duoBanner.duoDraw { background:#e5e5e5; color:#4b4b4b; }
+#duoBannerBadge { flex:0 0 64px; width:64px; height:64px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:900; }
+#duoBannerText { flex:1 1 auto; font-size:26px; font-weight:800; }
+#duoContinueBtn { padding:14px 34px; border:0; border-bottom:4px solid #58a700; border-radius:16px; background:#58cc02; color:#fff; font-size:16px; font-weight:800; letter-spacing:.05em; cursor:pointer; }
+#duoBanner.duoLoss #duoContinueBtn { background:#ff4b4b; border-bottom-color:#ea2b2b; }
+#duoBanner.duoDraw #duoContinueBtn { background:#8fa3ad; border-bottom-color:#6b7e88; }
+
 #leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; }
 #sidePanel { grid-area:right; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
 .panelCard { box-sizing:border-box; padding:10px 12px; border-radius:8px; background:var(--bg-secondary, #262626); border:1px solid var(--border-strong, #666); }
@@ -125,6 +150,12 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 <h2 class="sr-only" style="position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; clip-path:inset(50%) !important; white-space:nowrap !important; border:0 !important;">Interactive chess board for studying positions and sending them to Claude</h2>
 <div id="boardLayout">
 <div id="boardPanel">
+<div id="duoBanner" role="alert" hidden><span id="duoBannerBadge" aria-hidden="true"></span><span id="duoBannerText"></span><button id="duoContinueBtn" type="button">CONTINUE</button></div>
+<div id="duoHeader" hidden>
+<div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
+<div id="duoTitle">Play Chess</div>
+<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubble" role="status"></div></div>
+</div>
 <div id="boardRow" style="display:flex; width:max-content; margin:0 auto;">
 <div id="ranks" style="display:flex; flex-direction:column; margin-right:4px;"></div>
 <div>
@@ -271,7 +302,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "e26bae5 \u00b7 2026-12-09 02:20 UTC";
+var BOARD_BUILD = "7df0de9 \u00b7 2026-12-20 20:44 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -1767,7 +1798,7 @@ var SPAR_CONFIG = {
   // within epsilon of the best count as equivalent and a seeded pick among those gives variety.
   // Strength comes from the search budget (nodes, time), not from noise. A chosen move is
   // verified one ply deeper before it is played (verifyMargin), and dropped if that refutes it.
-  engine: { weights: null, terms: { rooks: true, pawns: true, passed: true, king: true, mobility: false, shield: false, pawnsPc1: false }, maxDepth: 8, capMs: 400, qDepth: 6, checkExtPly: 12, ttMax: 200000, deltaMargin: 200, lmrAfter: 4, rootWindow: 150, epsilon: 10, verifyMargin: 40, verifyShare: 0.7, verifyRounds: 4, pvs: false, rfp: 0 },
+  engine: { fastBoard: false, weights: null, terms: { rooks: true, pawns: true, passed: true, king: true, mobility: false, shield: false, pawnsPc1: false }, maxDepth: 8, capMs: 400, qDepth: 6, checkExtPly: 12, ttMax: 200000, deltaMargin: 200, lmrAfter: 4, rootWindow: 150, epsilon: 10, verifyMargin: 40, verifyShare: 0.7, verifyRounds: 4, pvs: false, rfp: 0 },
   memory: { maxGames: 200, maxPositions: 4000, perBlame: 80, maxBonus: 60, maxPenalty: 400, winCredit: 0.15, lossScale: 300,
     // v2, learned from Stockfish-labelled games: a move whose labelled regret is at least labelMinRegret is penalised by labelScale of it; the
     // labelled better move of that position gets betterShare of the regret it avoided (at most maxBetter).
@@ -2321,6 +2352,199 @@ function sparInternalUci(m) { return sparSquareName(m.from) + sparSquareName(m.t
   opts: strength, seed, memory, ply, maxDepth, nodeCap, capMs (Infinity for tests), now, noVerify.
   Returns { san, uci, log } or null when there is no legal move.
 */
+// TASK_1950 (Michael, 2026-12-12): agent-chess's own fast board. A drop-in for the chess.js internals the search uses
+// (_moves, _makeMove, _undoMove, _isKingAttacked, isCheck, isInsufficientMaterial, _hash, _halfMoves, turn, _board), so
+// the search code is unchanged. It generates moves in exactly chess.js's order and keeps chess.js's semantics (the
+// en passant square only when an enemy pawn can take, castling rights, the fifty-move counter), so at a fixed node
+// budget the search tree, the node count and the chosen move are identical: the Elo-to-nodes calibration still holds.
+// chess.js stays at the root (SAN, the game itself). Enabled by SPAR_CONFIG.engine.fastBoard.
+var SparFastBoard = (function () {   // a closure: its tables are locals, not page globals (faster lookups, nothing leaks)
+var SFB_N = [-18, -33, -31, -14, 18, 33, 31, 14], SFB_K = [-17, -16, -15, 1, 17, 16, 15, -1];
+var SFB_B = [-17, -15, 17, 15], SFB_R = [-16, 1, 16, -1];
+var SFB_TYPES = ' pnbrqk';   // code & 7 -> type letter; code | 8 is black
+var SFB_OBJ = [];            // shared, never-mutated {type, color} objects: the evaluation reads _board[i].type / .color
+for (var sfbI = 1; sfbI <= 14; sfbI++) if ((sfbI & 7) >= 1 && (sfbI & 7) <= 6) SFB_OBJ[sfbI] = Object.freeze({ type: SFB_TYPES[sfbI & 7], color: sfbI & 8 ? 'b' : 'w' });
+// Rights 1 wK 2 wQ 4 bK 8 bQ. As in chess.js: a right is cleared when its rook square is left or taken, and all of a side's
+// rights when its king moves. Taking a king (a pseudo-legal line in the search) clears nothing, as in chess.js.
+var SFB_CASTLE = new Uint8Array(128).fill(15);
+SFB_CASTLE[0x77] = 14; SFB_CASTLE[0x70] = 13; SFB_CASTLE[0x07] = 11; SFB_CASTLE[0x00] = 7;
+// Zobrist keys, two 32-bit halves (a 53-bit number key: the search's Map is keyed by value, so any collision-free hash keeps it identical).
+var SFB_ZH = new Int32Array(16 * 128), SFB_ZL = new Int32Array(16 * 128), SFB_ZCH = new Int32Array(16), SFB_ZCL = new Int32Array(16);
+var SFB_ZEH = new Int32Array(128), SFB_ZEL = new Int32Array(128), SFB_ZSH = 0, SFB_ZSL = 0;
+(function () {
+  // splitmix32: multiplications make the outputs non-linear over XOR. A linear generator (xorshift) would tie each key's two
+  // halves together (low = T(high) for every XOR of keys), leaving 32 independent bits instead of 53 (Dot, #3391).
+  var s = 0x2545f491 | 0;
+  function r() { s = (s + 0x9e3779b9) | 0; var z = s; z = Math.imul(z ^ (z >>> 16), 0x85ebca6b); z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35); return (z ^ (z >>> 16)) | 0; }
+  for (var i = 0; i < SFB_ZH.length; i++) { SFB_ZH[i] = r(); SFB_ZL[i] = r(); }
+  for (i = 0; i < 16; i++) { SFB_ZCH[i] = r(); SFB_ZCL[i] = r(); }
+  for (i = 0; i < 128; i++) { SFB_ZEH[i] = r(); SFB_ZEL[i] = r(); }
+  SFB_ZSH = r(); SFB_ZSL = r();
+})();
+// chess.js move flags (its C table): NORMAL 1, CAPTURE 2, BIG_PAWN 4, EP_CAPTURE 8, PROMOTION 16, KSIDE 32, QSIDE 64.
+function SparFastBoard(fen) {
+  this.sq = new Uint8Array(128); this._board = new Array(128); this.kings = [-1, -1]; this.hist = [];
+  var f = fen.split(/\s+/), r = 0, c = 0;
+  for (var i = 0; i < f[0].length; i++) {
+    var ch = f[0][i];
+    if (ch === '/') { r++; c = 0; continue; }
+    if (ch >= '1' && ch <= '8') { c += +ch; continue; }
+    var lo = ch.toLowerCase(), t = SFB_TYPES.indexOf(lo), code = t | (ch === lo ? 8 : 0), s = r * 16 + c;
+    this.sq[s] = code; this._board[s] = SFB_OBJ[code]; if (t === 6) this.kings[code >> 3] = s; c++;
+  }
+  this.side = f[1] === 'b' ? 1 : 0;
+  var cs = f[2] || '-';
+  this.castle = (cs.indexOf('K') >= 0 ? 1 : 0) | (cs.indexOf('Q') >= 0 ? 2 : 0) | (cs.indexOf('k') >= 0 ? 4 : 0) | (cs.indexOf('q') >= 0 ? 8 : 0);
+  // chess.js loads the FEN's en passant square only if an enemy pawn can take there; check the same way.
+  this.ep = -1;
+  if (f[3] && f[3] !== '-') {
+    var e = (8 - +f[3][1]) * 16 + (f[3].charCodeAt(0) - 97), us = this.side, pawn = 1 | (us ? 8 : 0), from = e + (us ? -16 : 16);
+    if ((!((from - 1) & 0x88) && this.sq[from - 1] === pawn) || (!((from + 1) & 0x88) && this.sq[from + 1] === pawn)) this.ep = e;
+  }
+  this._halfMoves = +f[4] || 0;
+  this.hh = 0; this.hl = 0;
+  for (s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } if (this.sq[s]) { this.hh ^= SFB_ZH[this.sq[s] * 128 + s]; this.hl ^= SFB_ZL[this.sq[s] * 128 + s]; } }
+  this.hh ^= SFB_ZCH[this.castle]; this.hl ^= SFB_ZCL[this.castle];
+  if (this.ep >= 0) { this.hh ^= SFB_ZEH[this.ep]; this.hl ^= SFB_ZEL[this.ep]; }
+  if (this.side) { this.hh ^= SFB_ZSH; this.hl ^= SFB_ZSL; }
+  this._hash = (this.hh & 0x1fffff) * 4294967296 + (this.hl >>> 0);
+}
+SparFastBoard.prototype.turn = function () { return this.side ? 'b' : 'w'; };
+SparFastBoard.prototype.attacked = function (s, by) {
+  var b = this.sq, col = by ? 8 : 0, d, f, p, i;
+  if (by) { f = s - 17; if (!(f & 0x88) && b[f] === 9) return true; f = s - 15; if (!(f & 0x88) && b[f] === 9) return true; }
+  else { f = s + 17; if (!(f & 0x88) && b[f] === 1) return true; f = s + 15; if (!(f & 0x88) && b[f] === 1) return true; }
+  for (i = 0; i < 8; i++) { f = s + SFB_N[i]; if (!(f & 0x88) && b[f] === (2 | col)) return true; f = s + SFB_K[i]; if (!(f & 0x88) && b[f] === (6 | col)) return true; }
+  for (i = 0; i < 4; i++) {
+    d = SFB_B[i]; f = s + d; while (!(f & 0x88)) { p = b[f]; if (p) { if (p === (3 | col) || p === (5 | col)) return true; break; } f += d; }
+    d = SFB_R[i]; f = s + d; while (!(f & 0x88)) { p = b[f]; if (p) { if (p === (4 | col) || p === (5 | col)) return true; break; } f += d; }
+  }
+  return false;
+};
+SparFastBoard.prototype._isKingAttacked = function (color) { var k = this.kings[color === 'b' ? 1 : 0]; return k >= 0 && this.attacked(k, color === 'b' ? 0 : 1); };
+SparFastBoard.prototype.isCheck = function () { return this._isKingAttacked(this.side ? 'b' : 'w'); };
+SparFastBoard.prototype._mv = function (out, from, to, piece, captured, flags) {
+  var color = this.side ? 'b' : 'w';
+  if (piece === 'p' && ((to >> 4) === 0 || (to >> 4) === 7)) {
+    for (var k = 0; k < 4; k++) out.push({ color: color, from: from, to: to, piece: piece, captured: captured, promotion: 'nbrq'[k], flags: flags | 16 });
+  } else out.push({ color: color, from: from, to: to, piece: piece, captured: captured, flags: flags });
+};
+// chess.js _moves order: squares a8..h1; a pawn's push, double push, then its two captures; each piece's offsets in
+// chess.js's order; castling last (king side first). legal: false returns pseudo-legal moves, as the search asks.
+SparFastBoard.prototype._moves = function (opts) {
+  var b = this.sq, us = this.side, them = us ? 0 : 8, out = [], fwd = us ? 16 : -16, startRow = us ? 1 : 6;
+  for (var s = 0; s < 120; s++) {
+    if (s & 0x88) { s += 7; continue; }
+    var p = b[s]; if (!p || (p & 8) !== (us ? 8 : 0)) continue;
+    var t = p & 7, to, q, i, d;
+    if (t === 1) {
+      to = s + fwd;
+      if (!b[to]) { this._mv(out, s, to, 'p', undefined, 1); to += fwd; if ((s >> 4) === startRow && !b[to]) this._mv(out, s, to, 'p', undefined, 4); }
+      for (i = 0; i < 2; i++) {
+        to = s + (us ? (i ? 15 : 17) : (i ? -15 : -17)); if (to & 0x88) continue;
+        q = b[to];
+        if (q && (q & 8) === them) this._mv(out, s, to, 'p', SFB_TYPES[q & 7], 2);
+        else if (to === this.ep) this._mv(out, s, to, 'p', 'p', 8);
+      }
+    } else {
+      var offs = t === 2 ? SFB_N : t === 3 ? SFB_B : t === 4 ? SFB_R : SFB_K, slide = t === 3 || t === 4 || t === 5, type = SFB_TYPES[t];
+      for (i = 0; i < offs.length; i++) {
+        d = offs[i]; to = s;
+        for (;;) {
+          to += d; if (to & 0x88) break;
+          q = b[to];
+          if (!q) this._mv(out, s, to, type, undefined, 1);
+          else { if ((q & 8) === them) this._mv(out, s, to, type, SFB_TYPES[q & 7], 2); break; }
+          if (!slide) break;
+        }
+      }
+    }
+  }
+  var k = this.kings[us], by = us ^ 1;
+  if (k >= 0) {
+    if ((this.castle & (us ? 4 : 1)) && !b[k + 1] && !b[k + 2] && !this.attacked(k, by) && !this.attacked(k + 1, by) && !this.attacked(k + 2, by)) this._mv(out, k, k + 2, 'k', undefined, 32);
+    if ((this.castle & (us ? 8 : 2)) && !b[k - 1] && !b[k - 2] && !b[k - 3] && !this.attacked(k, by) && !this.attacked(k - 1, by) && !this.attacked(k - 2, by)) this._mv(out, k, k - 2, 'k', undefined, 64);
+  }
+  if (opts && opts.legal === false) return out;
+  var legal = [];
+  for (i = 0; i < out.length; i++) { this._makeMove(out[i]); if (!this._isKingAttacked(out[i].color)) legal.push(out[i]); this._undoMove(); }
+  return legal;
+};
+SparFastBoard.prototype._put = function (s, code) {
+  var old = this.sq[s];
+  if (old) { this.hh ^= SFB_ZH[old * 128 + s]; this.hl ^= SFB_ZL[old * 128 + s]; }
+  this.sq[s] = code; this._board[s] = code ? SFB_OBJ[code] : undefined;
+  if (code) { this.hh ^= SFB_ZH[code * 128 + s]; this.hl ^= SFB_ZL[code * 128 + s]; }
+};
+SparFastBoard.prototype._makeMove = function (m) {
+  var us = this.side, from = m.from, to = m.to, code = this.sq[from], col = us ? 8 : 0;
+  var capSq = m.flags & 8 ? to + (us ? -16 : 16) : to;
+  this.hist.push(m, this.sq[capSq], capSq, this.castle, this.ep, this._halfMoves, this.hh, this.hl);
+  this.hh ^= SFB_ZCH[this.castle]; this.hl ^= SFB_ZCL[this.castle];
+  if (this.ep >= 0) { this.hh ^= SFB_ZEH[this.ep]; this.hl ^= SFB_ZEL[this.ep]; }
+  if (m.flags & 8) this._put(capSq, 0);
+  this._put(from, 0);
+  this._put(to, m.promotion ? (SFB_TYPES.indexOf(m.promotion) | col) : code);
+  if ((code & 7) === 6) {
+    this.kings[us] = to;
+    // As chess.js: castling moves whatever stands on the rook square (a FEN can grant a right without its rook), maybe nothing.
+    var rf = m.flags & 32 ? to + 1 : m.flags & 64 ? to - 2 : -1;
+    if (rf >= 0) { var rt = m.flags & 32 ? to - 1 : to + 1, rc = this.sq[rf]; this._put(rf, 0); this._put(rt, rc); }
+  }
+  this.castle &= SFB_CASTLE[from] & SFB_CASTLE[to];
+  if ((code & 7) === 6) this.castle &= us ? 3 : 12;
+  this.ep = -1;
+  if (m.flags & 4) {
+    var e = to + (us ? -16 : 16), pawn = 1 | (us ? 0 : 8);   // the opponent's pawn, beside the pushed one
+    if ((!((to - 1) & 0x88) && this.sq[to - 1] === pawn) || (!((to + 1) & 0x88) && this.sq[to + 1] === pawn)) this.ep = e;
+  }
+  this._halfMoves = (code & 7) === 1 || (m.flags & 10) ? 0 : this._halfMoves + 1;
+  this.hh ^= SFB_ZCH[this.castle]; this.hl ^= SFB_ZCL[this.castle];
+  if (this.ep >= 0) { this.hh ^= SFB_ZEH[this.ep]; this.hl ^= SFB_ZEL[this.ep]; }
+  this.hh ^= SFB_ZSH; this.hl ^= SFB_ZSL;
+  this.side ^= 1;
+  this._hash = (this.hh & 0x1fffff) * 4294967296 + (this.hl >>> 0);
+};
+SparFastBoard.prototype._undoMove = function () {
+  var h = this.hist, hl = h.pop(), hh = h.pop(), half = h.pop(), ep = h.pop(), castle = h.pop(), capSq = h.pop(), cap = h.pop(), m = h.pop();
+  this.side ^= 1;
+  var us = this.side, col = us ? 8 : 0, from = m.from, to = m.to, code = m.promotion ? (1 | col) : this.sq[to];
+  this.sq[to] = 0; this._board[to] = undefined;
+  this.sq[from] = code; this._board[from] = SFB_OBJ[code];
+  if (cap) { this.sq[capSq] = cap; this._board[capSq] = SFB_OBJ[cap]; }
+  if ((code & 7) === 6) {
+    this.kings[us] = from;
+    var rf = m.flags & 32 ? to + 1 : m.flags & 64 ? to - 2 : -1;
+    if (rf >= 0) { var rt = m.flags & 32 ? to - 1 : to + 1, rc = this.sq[rt]; this.sq[rt] = 0; this._board[rt] = undefined; this.sq[rf] = rc; this._board[rf] = rc ? SFB_OBJ[rc] : undefined; }
+  }
+  this.castle = castle; this.ep = ep; this._halfMoves = half; this.hh = hh; this.hl = hl;
+  this._hash = (hh & 0x1fffff) * 4294967296 + (hl >>> 0);
+};
+// A faithful port of chess.js isInsufficientMaterial (same square walk, so the bishop square-colour parity matches).
+SparFastBoard.prototype.isInsufficientMaterial = function () {
+  var cnt = [0, 0, 0, 0, 0, 0, 0], bishops = [], total = 0, par = 0;
+  for (var n = 0; n <= 119; n++) {
+    par = (par + 1) % 2;
+    if (n & 0x88) { n += 7; continue; }
+    var p = this.sq[n];
+    if (p) { cnt[p & 7]++; if ((p & 7) === 3) bishops.push(par); total++; }
+  }
+  if (total === 2) return true;
+  if (total === 3 && (cnt[3] === 1 || cnt[2] === 1)) return true;
+  if (total === cnt[3] + 2) { var sum = 0; for (var h = 0; h < bishops.length; h++) sum += bishops[h]; if (sum === 0 || sum === bishops.length) return true; }
+  return false;
+};
+// For tests: every Zobrist key as [high 21 bits, low 32 bits] of the 53-bit search key.
+SparFastBoard._keyWords = function () {
+  var out = [], i;
+  for (i = 0; i < SFB_ZH.length; i++) if ((i & 127) < 120 && !((i & 127) & 0x88) && (i >> 7) % 8 >= 1 && (i >> 7) % 8 <= 6) out.push([SFB_ZH[i] & 0x1fffff, SFB_ZL[i] >>> 0]);
+  for (i = 0; i < 16; i++) out.push([SFB_ZCH[i] & 0x1fffff, SFB_ZCL[i] >>> 0]);
+  for (i = 0; i < 128; i++) if (!(i & 0x88)) out.push([SFB_ZEH[i] & 0x1fffff, SFB_ZEL[i] >>> 0]);
+  out.push([SFB_ZSH & 0x1fffff, SFB_ZSL >>> 0]);
+  return out;
+};
+return SparFastBoard;
+})();
 function agentChessMove(position, opts) {
   opts = opts || {};
   var eng = SPAR_CONFIG.engine;
@@ -2336,6 +2560,10 @@ function agentChessMove(position, opts) {
   var side = work.turn();
   var sans = {};
   work.moves({ verbose: true }).forEach(function(m) { sans[m.from + m.to + (m.promotion || '')] = m.san; });
+  // TASK_1950: the search runs on agent-chess's own board when enabled; chess.js keeps the root (SAN, legality, FEN).
+  var fast = !!eng.fastBoard;
+  function newWork() { return fast ? new SparFastBoard(rootFen) : new Chess(rootFen); }
+  if (fast) work = newWork();
   var started = nowFn();
   var nodes = 0, aborted = false, timeCap = false, limited = false;
   var nodeLimit = nodeCap;
@@ -2358,8 +2586,9 @@ function agentChessMove(position, opts) {
     try {
       var h = position.history();
       var replay = new Chess(position.header && position.header().FEN ? position.header().FEN : undefined);
-      rep.set(replay._hash, (rep.get(replay._hash) || 0) + 1);
-      for (var hi = 0; hi < h.length; hi++) { replay.move(h[hi]); rep.set(replay._hash, (rep.get(replay._hash) || 0) + 1); }
+      var keyOf = fast ? function(c) { return new SparFastBoard(c.fen())._hash; } : function(c) { return c._hash; };   // the same key the search uses
+      rep.set(keyOf(replay), (rep.get(keyOf(replay)) || 0) + 1);
+      for (var hi = 0; hi < h.length; hi++) { replay.move(h[hi]); var rk = keyOf(replay); rep.set(rk, (rep.get(rk) || 0) + 1); }
     } catch (e) { rep = new Map(); }
     rep.set(work._hash, Math.max(1, rep.get(work._hash) || 0));  // the root itself, also if the replay failed
   }
@@ -2554,7 +2783,8 @@ function agentChessMove(position, opts) {
   var rootEval = staticEval();
   contempt = rootEval > 40 ? Math.min(150, Math.round((rootEval - 40) / 2)) : rootEval < -80 ? Math.max(-100, Math.round((rootEval + 80) / 2)) : 0;
   // Test hook: hands the search internals to a test so repetition and table behaviour can be driven directly.
-  if (opts.probe) opts.probe({ negamax: negamax, quiesce: quiesce, work: function() { return work; }, rep: rep, tt: tt, resetLimits: function() { limited = false; } });
+  if (opts.probe) opts.probe({ negamax: negamax, quiesce: quiesce, work: function() { return work; }, rep: rep, tt: tt, resetLimits: function() { limited = false; },
+    key: function(fen) { return fast ? new SparFastBoard(fen)._hash : new Chess(fen)._hash; } });   // a position's key in the board the search uses
 
   // One full-width root pass: every move gets an exact score unless it falls below
   // (best - window), where only "worse than the window" is known.
@@ -2615,7 +2845,7 @@ function agentChessMove(position, opts) {
   var sel = sparSelect(cands, params.epsilon, draw);
   var chosen = cands[sel.index];
   if (!opts.noVerify && depthDone >= 1) {
-    work = new Chess(rootFen);  // an aborted search leaves the working position mid-line
+    work = newWork();  // an aborted search leaves the working position mid-line
     limited = true;
     nodeLimit = nodes + Math.floor(nodeCap * 0.5);
     timeLimit = capMs;
@@ -2668,7 +2898,7 @@ function agentChessMove(position, opts) {
       };
       reopen();
       rank();
-      if (reopenAborted) work = new Chess(rootFen);  // the interrupted search left it mid-line
+      if (reopenAborted) work = newWork();  // the interrupted search left it mid-line
       for (var round = 0; round < eng.verifyRounds && !reopenAborted; round++) {
         var next = null;
         for (var ci = 0; ci < cands.length && !next; ci++) if (!cands[ci].deepened) next = cands[ci];
@@ -3785,15 +4015,176 @@ var PIECE_SVG = {
   bK: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" fill-rule="evenodd" clip-rule="evenodd" image-rendering="optimizeQuality" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" viewBox="0 0 50 50"><linearGradient id="a" x1="21.13" x2="77.764" y1="37.224" y2="37.469" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><path fill="#1f1a17" d="M25.821 12.022h-1.76v-3.25h-2.067c-.558 0-.838-.272-.838-.822v-.025c0-.542.28-.813.838-.813h2.066V5.004c0-.585.297-.872.89-.872.575 0 .871.287.871.872v2.108h2.134c.542 0 .813.27.813.813v.025c0 .55-.271.821-.813.821l-2.117.026zM11.03 37.744l-.813-4.64c-.017 0-.042-.033-.076-.101-.085-.119-.322-.271-.711-.457-.381-.195-.838-.517-1.346-.982a41.99 41.99 0 0 1-1.702-1.49 8.509 8.509 0 0 1-1.1-1.237C4.273 27.45 3.705 25.772 3.595 23.8c-.17-1.897.601-3.794 2.303-5.682 1.719-1.88 4.047-2.768 6.968-2.65 1.092.068 2.38.33 3.844.796.483.195.974.39 1.482.576l1.498.584c.263.136.5.271.695.398a4.38 4.38 0 0 1-.127-1.041c0-1.287.457-2.388 1.38-3.302.914-.906 2.023-1.372 3.31-1.389 1.287 0 2.388.466 3.302 1.38.906.915 1.363 2.015 1.363 3.285 0 .263-.034.61-.101 1.042.228-.144.457-.271.669-.373.762-.33 1.76-.72 3.005-1.16 1.423-.482 2.701-.753 3.844-.821 2.921-.136 5.241.753 6.943 2.65 1.668 1.888 2.447 3.785 2.328 5.681-.127 1.973-.703 3.65-1.71 5.038-.33.449-.703.863-1.118 1.253a40.5 40.5 0 0 1-1.66 1.473c-.541.466-1.007.796-1.388.982-.38.186-.6.347-.669.457a.294.294 0 0 1-.05.077c-.017.017-.026.034-.026.05l-.796 4.666 1.643 6.121c-.83.745-2.684 1.355-5.554 1.837-2.879.483-6.206.72-9.974.72-3.835 0-7.214-.254-10.118-.754-2.912-.508-4.741-1.143-5.486-1.896z"/><path fill="url(#a)" d="M24.95 20.675a2.295 2.295 0 0 0-.128-.423 5.606 5.606 0 0 0-.245-.72c-.051-.11-.119-.254-.195-.431a9.028 9.028 0 0 1-.254-.56c-.05-.118-.11-.27-.186-.456-.068-.195-.136-.373-.187-.534a1.735 1.735 0 0 1-.067-.474c0-.872.415-1.312 1.261-1.312.88 0 1.313.431 1.313 1.287 0 .22-.034.372-.094.474-.237.626-.355.965-.372 1.016-.254.5-.406.821-.474.965-.119.27-.195.508-.22.72-.051.101-.085.186-.102.262s-.034.136-.05.186m-2.778 8.56c-2.066.034-3.954.136-5.673.322-1.71.178-3.03.44-3.979.77a18.973 18.973 0 0 0-1.719-1.854 33.007 33.007 0 0 1-1.727-1.744c-.83-.847-1.236-1.77-1.236-2.777 0-1.245.203-2.15.618-2.726.44-.67 1.135-1.16 2.058-1.482a8.486 8.486 0 0 1 2.802-.483c1.194 0 2.328.263 3.42.796 1.076.56 1.787 1.008 2.134 1.338 1.126 1.143 2.007 2.38 2.633 3.717.212.5.373 1.194.483 2.074.11.89.17 1.567.186 2.05zm2.777-4.318c.119-.466.212-.787.296-.965.17-.643.356-1.194.576-1.643.093-.279.237-.6.432-.973.186-.373.39-.805.61-1.279.127-.28.27-.626.415-1.033.152-.406.304-.804.448-1.202.136-.33.203-.686.203-1.067 0-.813-.296-1.498-.872-2.066-.575-.575-1.278-.863-2.108-.863-1.964 0-2.955.99-2.955 2.955 0 .38.068.736.203 1.066.365 1.076.644 1.82.839 2.236.22.474.415.906.6 1.278.179.373.34.694.466.974.22.55.398 1.092.55 1.642.035.093.128.415.297.94m-.889 6.223c0-.66-.017-1.575-.05-2.735-.034-1.168-.161-2.142-.373-2.92-.677-2.21-1.702-3.997-3.082-5.351-.711-.695-1.795-1.347-3.268-1.94-1.685-.66-3.285-.99-4.792-.99-2.608 0-4.547.931-5.8 2.803-.711.99-1.067 2.235-1.067 3.716 0 1.626.398 2.955 1.186 3.997.415.592 1.21 1.329 2.387 2.21 1.169.872 2.168 1.684 2.972 2.43 1.44-.314 3.065-.585 4.877-.822 1.812-.229 4.149-.364 7.01-.398m13.784 11.735-.737-2.93c-3.225-.736-7.281-1.109-12.158-1.109-4.826 0-8.864.373-12.107 1.11l-.787 2.954c3.14-.956 7.442-1.439 12.92-1.439 2.624 0 5.071.136 7.315.398 2.252.262 4.106.601 5.554 1.016m-.643-7.417c-3.04-.838-7.096-1.261-12.15-1.261-5.097 0-9.195.431-12.302 1.287l.372 2.506c3.125-.813 7.095-1.22 11.93-1.22 4.809 0 8.729.398 11.752 1.194zm-11.363-4.292c2.845.05 5.182.194 7.002.423 1.812.229 3.455.508 4.91.821.907-.897 1.914-1.744 3.023-2.557s1.888-1.507 2.337-2.083c.788-1.075 1.186-2.413 1.186-4.021 0-1.465-.356-2.701-1.067-3.692-1.27-1.87-3.218-2.802-5.825-2.802-1.524 0-3.108.33-4.767.99-1.507.593-2.59 1.237-3.277 1.93-1.405 1.364-2.43 3.15-3.073 5.36-.246.762-.381 1.727-.407 2.904s-.042 2.083-.042 2.727m1.812-1.93c0-.483.06-1.16.16-2.05.111-.88.28-1.575.509-2.074.618-1.338 1.49-2.574 2.633-3.717.33-.33 1.042-.779 2.134-1.338a7.655 7.655 0 0 1 3.446-.796c.93 0 1.845.161 2.768.483.915.322 1.609.813 2.066 1.482.415.559.627 1.464.627 2.726 0 .99-.407 1.913-1.22 2.777a40.35 40.35 0 0 1-1.71 1.651c-.61.55-1.202 1.202-1.76 1.947-.958-.33-2.295-.592-4.006-.77-1.71-.186-3.59-.288-5.647-.322z"/></svg>'
 };
 
+/* TASK_3760_DUO_START */
+/*
+  #3760: the Duolingo-style board theme (Settings > Account > "Duolingo board theme").
+  Everything here is original art and plain logic; nothing is copied from Duolingo.
+  Pure parts (no DOM) so board-duo-theme.test.js can run them in Node.
+*/
+var DUO_CLOCK_MS = 20 * 60 * 1000;          // one simple 20-minute clock
+var DUO_PIECE_CP = { p: 100, n: 300, b: 300, r: 500, q: 900 };
+var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224, 130, 0.65)' };
+var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
+var duoThemeOn = false;
+
+// Points for the player's move: +1 for every 100 cp of material it wins (captures
+// and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
+function duoMovePoints(move) {
+  if (!move) return 0;
+  var gain = 0;
+  if (move.captured && DUO_PIECE_CP[move.captured]) gain += DUO_PIECE_CP[move.captured];
+  if (move.promotion && DUO_PIECE_CP[move.promotion]) gain += DUO_PIECE_CP[move.promotion] - DUO_PIECE_CP.p;
+  return Math.floor(gain / 100);
+}
+
+function duoPointsText(n) { return n + (n === 1 ? ' POINT' : ' POINTS'); }
+
+// mm:ss, rounding up so the clock shows 0:00 only when it has really run out.
+function duoClockText(ms) {
+  var total = Math.max(0, Math.ceil(ms / 1000));
+  var m = Math.floor(total / 60), sec = total % 60;
+  return m + ':' + (sec < 10 ? '0' : '') + sec;
+}
+
+// The clock runs only while it is the player's turn and stops at zero (the game goes on).
+function duoClockAdvance(remainingMs, elapsedMs, running) {
+  if (!running || !(elapsedMs > 0)) return Math.max(0, remainingMs);
+  return Math.max(0, remainingMs - elapsedMs);
+}
+
+// The end-of-game banner: a win, a loss or a draw, or null while play goes on.
+// state: { checkmate, gameOver, turn, playerColor } - playerColor is null when one person plays both sides.
+function duoEndState(state) {
+  if (!state || !state.gameOver) return null;
+  if (state.checkmate) {
+    var lost = !!state.playerColor && state.turn === state.playerColor;
+    return lost ? { kind: 'loss', title: 'Checkmate', say: 'Checkmate. Shake it off and try again!' }
+                : { kind: 'win', title: 'Checkmate!', say: 'Checkmate! Well played.' };
+  }
+  return { kind: 'draw', title: 'Draw', say: 'A draw. Nobody wins this one.' };
+}
+
+// Flat, rounded, two-tone pieces (white side pale blue-grey, black side charcoal).
+function duoBuildPieces() {
+  var shapes = {
+    P: '<circle cx="50" cy="32" r="13"/><path d="M33 78 Q33 54 50 48 Q67 54 67 78 Z"/><rect x="26" y="76" width="48" height="11" rx="5"/>',
+    R: '<rect x="28" y="16" width="12" height="16" rx="3"/><rect x="44" y="16" width="12" height="16" rx="3"/><rect x="60" y="16" width="12" height="16" rx="3"/><rect x="32" y="30" width="36" height="46" rx="5"/><rect x="26" y="74" width="48" height="13" rx="5"/>',
+    N: '<path d="M30 78 L35 50 Q37 28 57 24 L61 13 L68 26 Q80 36 73 52 L71 78 Z"/><rect x="26" y="76" width="48" height="11" rx="5"/>',
+    B: '<circle cx="50" cy="17" r="6"/><ellipse cx="50" cy="44" rx="15" ry="22"/><rect x="34" y="62" width="32" height="12" rx="5"/><rect x="26" y="74" width="48" height="13" rx="5"/>',
+    Q: '<circle cx="26" cy="22" r="6"/><circle cx="38" cy="14" r="6"/><circle cx="50" cy="11" r="6"/><circle cx="62" cy="14" r="6"/><circle cx="74" cy="22" r="6"/><path d="M30 78 L24 30 L40 52 L50 24 L60 52 L76 30 L70 78 Z"/><rect x="26" y="74" width="48" height="13" rx="5"/>',
+    K: '<rect x="46" y="8" width="8" height="26" rx="3"/><rect x="37" y="16" width="26" height="8" rx="3"/><path d="M32 78 Q27 52 50 42 Q73 52 68 78 Z"/><rect x="26" y="76" width="48" height="11" rx="5"/>'
+  };
+  var look = { w: ['#e3ecf3', '#8da2b3'], b: ['#56606a', '#2b323a'] };
+  var eye = { w: '#5f7284', b: '#ffffff' };
+  var out = {};
+  ['w', 'b'].forEach(function(side) {
+    Object.keys(shapes).forEach(function(t) {
+      var knight = t === 'N' ? '<circle cx="62" cy="38" r="3.2" fill="' + eye[side] + '" stroke="none"/>' : '';
+      out[side + t] = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100">' +
+        '<g fill="' + look[side][0] + '" stroke="' + look[side][1] + '" stroke-width="3.5" stroke-linejoin="round">' + shapes[t] + knight + '</g></svg>';
+    });
+  });
+  return out;
+}
+var DUO_PIECE_SVG = duoBuildPieces();
+
+// The coach: an original Claude Robot (a rounded head, antenna and friendly face), not the Duolingo owl.
+var DUO_ROBOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100">' +
+  '<line x1="50" y1="12" x2="50" y2="24" stroke="#b5502f" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="10" r="5" fill="#f2b8a0" stroke="#b5502f" stroke-width="3"/>' +
+  '<rect x="16" y="24" width="68" height="52" rx="20" fill="#d97757" stroke="#b5502f" stroke-width="4"/>' +
+  '<rect x="26" y="34" width="48" height="32" rx="14" fill="#fff4ee"/>' +
+  '<circle cx="39" cy="48" r="5.5" fill="#3c3c3c"/><circle cx="61" cy="48" r="5.5" fill="#3c3c3c"/><circle cx="40.8" cy="46.2" r="1.8" fill="#fff"/><circle cx="62.8" cy="46.2" r="1.8" fill="#fff"/>' +
+  '<path d="M40 57 Q50 65 60 57" fill="none" stroke="#3c3c3c" stroke-width="3.5" stroke-linecap="round"/>' +
+  '<rect x="8" y="42" width="8" height="16" rx="4" fill="#b5502f"/><rect x="84" y="42" width="8" height="16" rx="4" fill="#b5502f"/>' +
+  '<rect x="34" y="78" width="32" height="14" rx="6" fill="#d97757" stroke="#b5502f" stroke-width="4"/></svg>';
+/* TASK_3760_DUO_END */
+
 var pieceSvgUid = 0;
 function pieceSvg(piece) {
   var key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
-  var raw = PIECE_SVG[key];
+  var raw = (duoThemeOn ? DUO_PIECE_SVG : PIECE_SVG)[key];
   if (!raw) return '';
   pieceSvgUid += 1;
   var uid = 'pg' + pieceSvgUid;
   return raw.replace(/id="a"/g, 'id="' + uid + '"').replace(/url\(#a\)/g, 'url(#' + uid + ')');
 }
+
+/* TASK_3760_DUO_UI_START */
+var duoPoints = 0, duoRemainingMs = DUO_CLOCK_MS, duoLastTickAt = 0, duoTimer = null;
+function duoEl(id) { return document.getElementById(id); }
+function duoRenderHud() {
+  var pts = duoEl('duoPoints'), clk = duoEl('duoClock');
+  if (pts) pts.textContent = duoPointsText(duoPoints);
+  if (clk) { clk.textContent = duoClockText(duoRemainingMs); clk.classList.toggle('duoLow', duoRemainingMs <= 60000); }
+}
+function duoSay(text) {
+  var bubble = duoEl('duoBubble');
+  if (bubble && duoThemeOn && text) bubble.textContent = text;
+}
+function duoResetRun() {
+  duoPoints = 0; duoRemainingMs = DUO_CLOCK_MS; duoLastTickAt = Date.now();
+  duoRenderHud();
+}
+function duoPlayerToMove() {
+  if (game.isGameOver()) return false;  // nobody has a move left: the clock stops
+  if (typeof train !== 'undefined' && train) return !train.busy && game.turn() === train.color;
+  return true;
+}
+function duoTick() {
+  var now = Date.now();
+  duoRemainingMs = duoClockAdvance(duoRemainingMs, now - duoLastTickAt, duoPlayerToMove());
+  duoLastTickAt = now;
+  duoRenderHud();
+  duoUpdateBanner();
+}
+var duoBannerKey = '';
+function duoUpdateBanner() {
+  var banner = duoEl('duoBanner');
+  if (!banner) return;
+  var end = duoThemeOn && isAtLive() ? duoEndState({ checkmate: game.isCheckmate(), gameOver: game.isGameOver(),
+    turn: game.turn(), playerColor: (typeof train !== 'undefined' && train) ? train.color : null }) : null;
+  var key = end ? game.fen() : '';
+  if (!end) { banner.hidden = true; duoBannerKey = ''; return; }
+  if (key === duoBannerKey) return;  // already shown (or dismissed) for this position
+  duoBannerKey = key;
+  banner.className = end.kind === 'loss' ? 'duoLoss' : end.kind === 'draw' ? 'duoDraw' : '';
+  duoEl('duoBannerBadge').textContent = end.kind === 'loss' ? '\u2715' : end.kind === 'draw' ? '=' : '\u2713';
+  duoEl('duoBannerText').textContent = end.title;
+  banner.hidden = false;
+  duoSay(end.say);
+}
+function duoOnPlayerMove(move) {
+  if (!duoThemeOn) return;
+  var pts = duoMovePoints(move);
+  if (pts > 0) {
+    duoPoints += pts;
+    duoRenderHud();
+    duoSay('+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.');
+  }
+}
+function duoSetTheme(on) {
+  on = !!on;
+  if (on === duoThemeOn) return;
+  duoThemeOn = on;
+  var c = on ? DUO_COLORS : LICHESS_COLORS;
+  LIGHT_SQUARE = c.light; DARK_SQUARE = c.dark; HIGHLIGHT_COLOR = c.highlight;
+  document.body.classList.toggle('duoTheme', on);
+  var header = duoEl('duoHeader');
+  if (header) header.hidden = !on;
+  if (!on) duoUpdateBanner();
+  if (on) {
+    var robot = duoEl('duoRobot');
+    if (robot) robot.innerHTML = DUO_ROBOT_SVG;
+    duoResetRun();
+    duoSay("Let's play some chess!");
+    if (duoTimer === null) duoTimer = setInterval(duoTick, 250);
+  } else if (duoTimer !== null) {
+    clearInterval(duoTimer); duoTimer = null;
+  }
+  if (typeof boardEl !== 'undefined' && boardEl && typeof render === 'function') render();
+}
+if (duoEl('duoContinueBtn')) duoEl('duoContinueBtn').onclick = function() { duoEl('duoBanner').hidden = true; };  // stays dismissed until the position changes
+/* TASK_3760_DUO_UI_END */
 
 function squareId(file, rank) {
   return String.fromCharCode(97 + file) + rank;
@@ -3860,6 +4251,7 @@ function attemptMove(from, to) {
   var keyBefore = samePositionKey(game);  // TASK_629 (e.p.-normalized)
   var fenBefore = game.fen();
   var move = game.move({ from: from, to: to, promotion: 'q' });
+  if (move) duoOnPlayerMove(move);
   // A notice about an earlier move (weak, or unchecked) is gone once another move is made;
   // a rejected weak move stays rejected unless Keep anyway was clicked while it was shown.
   hideRepertoireNotice();
@@ -4239,7 +4631,9 @@ var USER_SETTINGS = [
   { key: 'allowChangingFavorites', label: 'Allow Changing Favorites', unit: 'on/off', min: 0, max: 1, def: 0, kind: 'toggle',
     hint: 'Train: a sound alternative to a favorite becomes your newest favorite instead of counting as a mistake. Turn it on while you expand your repertoire and off for ordinary drilling. Turning it off keeps what you saved.' },
   { key: 'highlightBestMove', label: 'Highlight the best move (experimental)', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
-    hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' }
+    hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
+  { key: 'boardTheme', label: 'Duolingo board theme', unit: 'on/off', min: 0, max: 1, def: 0, kind: 'toggle',
+    hint: 'Appearance: soft grey squares, flat rounded pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. Off keeps the Lichess look.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
@@ -4938,7 +5332,7 @@ var settingsStatusEl = document.getElementById('settingsStatus');
 var settingsResetAllBtnEl = document.getElementById('settingsResetAllBtn');
 var settingsRowsBuilt = false;
 // Which tab each row lives on (a row id is its group name, or the key of a lone setting).
-var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training' };
+var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', boardTheme: 'account' };
 var settingsCloseBtnEl = document.getElementById('settingsCloseBtn');
 
 // Pushes resolved values into the engine/guard variables that the code
@@ -4955,6 +5349,7 @@ function applyUserSettings(values) {
   trainMaxDue = values.maxDue;
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
+  duoSetTheme(values.boardTheme === 1);
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
   renderRepertoireStats();
@@ -6235,6 +6630,7 @@ function onSquareClick(sq) {
 }
 
 document.getElementById('resetBtn').onclick = function() {
+  duoResetRun();
   game = new Chess();
   baseFen = STANDARD_FEN;
   selected = null;
@@ -6328,6 +6724,7 @@ function trainLineText() {
 function setTrainMessage(message) {
   trainPanel.style.display = '';
   trainMessageEl.textContent = message;
+  duoSay(message);
   if (train) trainStatsEl.textContent = trainStatsLine(train.stats);
 }
 
@@ -8023,6 +8420,7 @@ function trainGuardedAdd(t, move, fenBefore, keyBefore, pathBefore, isChange) {
     return train !== t || t.lineId !== lineId || !currentUser || currentUser.uid !== uid || game.fen() !== fenAfter;
   }
   function keep(info) {
+    duoOnPlayerMove(move);  // #3760: the guard kept the move; a rejected one never scores
     hideRepertoireNotice();
     recordRepertoireMove(keyBefore, move, Object.assign({ src: 'train' }, info)); noteRepertoireMoveLocally(keyBefore, move.san);
     // #1145: the guard already measured this move: reuse its loss instead
@@ -8127,6 +8525,7 @@ function trainOnUserMove(from, to) {
   }
   recordRepertoireMove(keyBefore, move, { src: 'train' });
   noteRepertoireMoveLocally(keyBefore, move.san);
+  duoOnPlayerMove(move);  // #3760: scored only once the move is kept (the guarded path scores in keep())
   if (change) {
     // #1145 round 2: a deliberate switch to an older stored favorite is an
     // eligible first attempt like any other correct move, so it is scored
