@@ -98,7 +98,7 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
   grid-template-areas:"left board right"; }
 #boardPanel { grid-area:board; min-width:0; }
 /* #3760: Duolingo board theme. Hidden unless the boardTheme setting is on; original art, no Duolingo assets. */
-#duoHeader { width:var(--duo-width, 100%); max-width:600px; margin:0 auto 12px; font-family:system-ui, "Segoe UI", sans-serif; }
+#duoHeader { box-sizing:border-box; width:100%; margin:0; font-family:system-ui, "Segoe UI", sans-serif; }
 #duoHeader[hidden] { display:none; }
 #duoBar { display:flex; align-items:stretch; border:2px solid #e5e5e5; border-radius:999px; background:#fff; font-weight:800; font-size:15px; letter-spacing:.03em; overflow:hidden; }
 #duoPoints, #duoClock { flex:1 1 50%; padding:8px 14px; text-align:center; font-variant-numeric:tabular-nums; }
@@ -106,12 +106,14 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoPoints::before { content:"\25B2\00a0"; font-size:12px; }
 #duoClock { color:#8fa3ad; }
 #duoClock.duoLow { color:#ea2b2b; }
-#duoTitle { margin:14px 0 8px; font-size:28px; font-weight:800; color:var(--text-primary, #eee); }
+#duoTitle { margin:10px 0 6px; font-size:26px; font-weight:800; color:var(--text-primary, #eee); }
 #duoCoach { display:flex; align-items:center; gap:12px; }
-#duoRobot { flex:0 0 76px; width:76px; height:76px; }
+#duoRobot { flex:0 0 64px; width:64px; height:64px; }
 #duoBubble { position:relative; flex:1 1 auto; padding:12px 16px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; min-height:1.4em; }
 #duoBubble::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
+body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px #e9edf0, 0 7px 0 3px #e9edf0; }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
+body.duoTheme #ranks, body.duoTheme #files { display:none; }  /* Duolingo's board has no coordinates */
 #duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#d7ffb8; color:#58a700; box-shadow:0 -2px 0 rgba(0,0,0,.04); }
 #duoBanner[hidden] { display:none; }
 #duoBanner.duoLoss { background:#ffdfe0; color:#ea2b2b; }
@@ -151,11 +153,6 @@ body.duoTheme #boardPanel { color:#3c3c3c; }
 <div id="boardLayout">
 <div id="boardPanel">
 <div id="duoBanner" role="alert" hidden><span id="duoBannerBadge" aria-hidden="true"></span><span id="duoBannerText"></span><button id="duoContinueBtn" type="button">CONTINUE</button></div>
-<div id="duoHeader" hidden>
-<div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
-<div id="duoTitle">Play Chess</div>
-<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubble" role="status"></div></div>
-</div>
 <div id="boardRow" style="display:flex; width:max-content; margin:0 auto;">
 <div id="ranks" style="display:flex; flex-direction:column; margin-right:4px;"></div>
 <div>
@@ -231,6 +228,11 @@ Analysis mode
 <p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);">Lines cleared from the shared board in the last 90 days. Click one to load it; the current game is kept here too.</p>
 <ol id="historyList" style="list-style:none; padding:0; margin:0; max-height:200px; overflow-y:auto;"></ol>
 </details>
+<div id="duoHeader" hidden>
+<div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
+<div id="duoTitle">Play Chess</div>
+<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubble" role="status"></div></div>
+</div>
 </div>
 </div>
 </div>
@@ -302,7 +304,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "7df0de9 \u00b7 2026-12-20 20:44 UTC";
+var BOARD_BUILD = "5ad2af5 \u00b7 2026-12-20 22:43 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4025,7 +4027,9 @@ var DUO_CLOCK_MS = 20 * 60 * 1000;          // one simple 20-minute clock
 var DUO_PIECE_CP = { p: 100, n: 300, b: 300, r: 500, q: 900 };
 var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224, 130, 0.65)' };
 var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
-var duoThemeOn = false;
+var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = Theme3)
+var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 Theme3 (hybrid pieces)
+var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'Theme3'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
@@ -4064,45 +4068,215 @@ function duoEndState(state) {
   return { kind: 'draw', title: 'Draw', say: 'A draw. Nobody wins this one.' };
 }
 
-// Flat, rounded, two-tone pieces (white side pale blue-grey, black side charcoal).
+// Soft 3D pieces in a chunky, friendly style (original shapes): every piece is a
+// silhouette drawn twice - first as a thick rim (stroke) layer, then as a fill layer
+// with one top-left-to-bottom-right gradient - so the parts merge into one outline.
+// Highlights, shading and seams sit on top as plain semi-transparent shapes. White
+// side pale blue-grey, black side charcoal. The gradient id "a" is rewritten per
+// instance by pieceSvg(), like the Lichess set's.
 function duoBuildPieces() {
+  var BASE = '<rect x="23" y="70" width="54" height="14" rx="7"/>';
+  var BASE_DETAIL = '<path d="M23 77 L77 77 Q77 84 70 84 L30 84 Q23 84 23 77Z" class="sh"/>' +
+    '<path d="M27 76 Q27 72.5 31 72.5 L40 72.5 Q33 73.5 31.5 77Z" class="hl"/>';
   var shapes = {
-    P: '<circle cx="50" cy="32" r="13"/><path d="M33 78 Q33 54 50 48 Q67 54 67 78 Z"/><rect x="26" y="76" width="48" height="11" rx="5"/>',
-    R: '<rect x="28" y="16" width="12" height="16" rx="3"/><rect x="44" y="16" width="12" height="16" rx="3"/><rect x="60" y="16" width="12" height="16" rx="3"/><rect x="32" y="30" width="36" height="46" rx="5"/><rect x="26" y="74" width="48" height="13" rx="5"/>',
-    N: '<path d="M30 78 L35 50 Q37 28 57 24 L61 13 L68 26 Q80 36 73 52 L71 78 Z"/><rect x="26" y="76" width="48" height="11" rx="5"/>',
-    B: '<circle cx="50" cy="17" r="6"/><ellipse cx="50" cy="44" rx="15" ry="22"/><rect x="34" y="62" width="32" height="12" rx="5"/><rect x="26" y="74" width="48" height="13" rx="5"/>',
-    Q: '<circle cx="26" cy="22" r="6"/><circle cx="38" cy="14" r="6"/><circle cx="50" cy="11" r="6"/><circle cx="62" cy="14" r="6"/><circle cx="74" cy="22" r="6"/><path d="M30 78 L24 30 L40 52 L50 24 L60 52 L76 30 L70 78 Z"/><rect x="26" y="74" width="48" height="13" rx="5"/>',
-    K: '<rect x="46" y="8" width="8" height="26" rx="3"/><rect x="37" y="16" width="26" height="8" rx="3"/><path d="M32 78 Q27 52 50 42 Q73 52 68 78 Z"/><rect x="26" y="76" width="48" height="11" rx="5"/>'
+    P: {
+      sil: '<circle cx="50" cy="29" r="14"/><rect x="35" y="42" width="30" height="9" rx="4.5"/>' +
+        '<path d="M37 72 C37 60 42 52 50 50 C58 52 63 60 63 72Z"/>' + BASE,
+      det: '<path d="M38 46.5 L62 46.5" class="ln"/><path d="M58 18 A14 14 0 0 1 52 42.9 A16 16 0 0 0 58 18Z" class="sh"/>' +
+        '<ellipse cx="44.5" cy="23.5" rx="4.6" ry="3.6" class="hl" transform="rotate(-30 44.5 23.5)"/>' +
+        '<path d="M40.5 70 C40.5 62 43.5 55.5 48 53 C45 57.5 44 63 44.5 70Z" class="hl"/>'
+    },
+    R: {
+      sil: '<rect x="26" y="14" width="48" height="27" rx="9"/><rect x="33" y="38" width="34" height="10" rx="3"/>' +
+        '<path d="M34 46 L66 46 Q65 60 69 72 L31 72 Q35 60 34 46Z"/>' + BASE,
+      det: '<ellipse cx="50" cy="23" rx="16" ry="5.5" class="in"/>' +
+        '<path d="M40 12 L40 18.5 M60 12 L60 18.5" class="ln" stroke-width="3.6"/>' +
+        '<path d="M28 33 Q50 39 72 33" class="ln"/><path d="M35 45.5 L65 45.5" class="ln"/>' +
+        '<path d="M29.5 31.5 L29.5 24 Q29.5 18 35 17.5 Q32.5 21 32.5 25 L32.5 32.5Z" class="hl"/>' +
+        '<path d="M36.5 49 L41.5 49 Q40.5 60 38.5 70 L33.5 70 Q36.5 60 36.5 49Z" class="hl"/>' +
+        '<path d="M60 47 Q60 60 64 71 L67 71 Q63 60 64 47Z" class="sh"/>'
+    },
+    N: {
+      sil: '<path d="M31 72 C30 62 35 55 43 51 C37 53 30 53 25 50 C19 46 19 38 25 33 C30 28 36 22 42 18 L45 9 C49 10 52 13 54 16 C67 19 75 31 75 46 C75 58 72 65 71 72Z"/>' + BASE,
+      det: '<path d="M55 19 C65 24 70 34 69 47 C68 57 66 64 66 71" class="ln"/>' +
+        '<path d="M66 71 C66 64 68 57 69 47 C70 34 65 24 55 19 C67 21 75 32 75 46 C75 58 72 65 71 71Z" class="sh"/>' +
+        '<ellipse cx="44" cy="30" rx="2.8" ry="3.4" class="eye"/>' +
+        '<circle cx="27" cy="40" r="1.7" class="eye"/><path d="M27 46 Q31 48.5 35 46.5" class="ln" stroke-width="2.2"/>' +
+        '<path d="M27 36 C31 30 37 25 42.5 20.5 C41 26 36 31 30.5 37.5Z" class="hl"/>' +
+        '<path d="M34 70 C34 63 37 58 41.5 54.5 C39.5 59 38.5 64 38.5 70Z" class="hl"/>'
+    },
+    B: {
+      sil: '<circle cx="50" cy="13" r="6"/><path d="M50 18 C64 25 70 39 67 52 C65 61 58 65 50 65 C42 65 35 61 33 52 C30 39 36 25 50 18Z"/>' +
+        '<rect x="36" y="61" width="28" height="8" rx="4"/><path d="M40 67 L60 67 L64 72 L36 72Z"/>' + BASE,
+      det: '<path d="M65 31.5 L48 46.5 L52.5 50 L67.5 38Z" class="in"/><path d="M37 65 L63 65" class="ln"/>' +
+        '<ellipse cx="42" cy="38" rx="3.4" ry="8" class="hl" transform="rotate(25 42 38)"/>' +
+        '<circle cx="47.6" cy="11" r="2" class="hl"/>' +
+        '<path d="M60 56 Q64 50 65.5 44 Q67 52 63 58 Q58 63 51 64 Q57 61 60 56Z" class="sh"/>'
+    },
+    Q: {
+      sil: '<path d="M22 21 L34 33 L37 15 L46 30 L50 11 L54 30 L63 15 L66 33 L78 21 L71 50 L29 50Z"/>' +
+        '<path d="M31 48 L69 48 Q63 59 66 72 L34 72 Q37 59 31 48Z"/>' + BASE,
+      det: '<path d="M31 37 Q50 29 69 37 Q50 45 31 37Z" class="in"/>' +
+        '<path d="M29 48.5 Q50 54 71 48.5" class="ln"/><path d="M28 27 L33 32 L30 46 Q27.5 36 28 27Z" class="hl"/>' +
+        '<path d="M35 52 L40 53 Q38.5 61 39.5 70 L35.5 70 Q35 61 35 52Z" class="hl"/>' +
+        '<path d="M63 54 Q61 63 63.5 71 L66 71 Q63 61 68 51Z" class="sh"/>'
+    },
+    K: {
+      sil: '<rect x="45.5" y="4" width="9" height="22" rx="3.5"/><rect x="39" y="9" width="22" height="9" rx="3.5"/>' +
+        '<path d="M50 25 C41 18 23 21 23 34 C23 44 31 49 36 53 L64 53 C69 49 77 44 77 34 C77 21 59 18 50 25Z"/>' +
+        '<path d="M35 51 L65 51 Q61 62 65 72 L35 72 Q39 62 35 51Z"/>' + BASE,
+      det: '<path d="M50 27 Q51 38 47 47" class="ln"/><path d="M33 52 Q50 57 67 52" class="ln"/>' +
+        '<ellipse cx="33" cy="32" rx="4" ry="5.5" class="hl" transform="rotate(30 33 32)"/>' +
+        '<path d="M48 8 L48 13" class="hl" stroke-width="2.6" stroke-linecap="round"/>' +
+        '<path d="M37 55 L41.5 55 Q40 62 41.5 70 L37.5 70 Q36 62 37 55Z" class="hl"/>' +
+        '<path d="M71 26 C77 34 74 44 66 50 L62 50 C69 44 73 36 71 26Z" class="sh"/>'
+    }
   };
-  var look = { w: ['#e3ecf3', '#8da2b3'], b: ['#56606a', '#2b323a'] };
-  var eye = { w: '#5f7284', b: '#ffffff' };
+  var look = {
+    w: { top: '#f7fafc', mid: '#dfe8ee', bottom: '#bccbd6', rim: '#93a8b8', hl: '#ffffff', hlo: '.9', sh: '#3d5a73', sho: '.13', inner: '#a3b6c4', eye: '#5d7385' },
+    b: { top: '#767676', mid: '#5d5d5d', bottom: '#4a4a4a', rim: '#3e3e3e', hl: '#ffffff', hlo: '.2', sh: '#000000', sho: '.2', inner: '#333333', eye: '#e2e2e2' }
+  };
   var out = {};
   ['w', 'b'].forEach(function(side) {
+    var c = look[side];
     Object.keys(shapes).forEach(function(t) {
-      var knight = t === 'N' ? '<circle cx="62" cy="38" r="3.2" fill="' + eye[side] + '" stroke="none"/>' : '';
-      out[side + t] = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100">' +
-        '<g fill="' + look[side][0] + '" stroke="' + look[side][1] + '" stroke-width="3.5" stroke-linejoin="round">' + shapes[t] + knight + '</g></svg>';
+      var det = (shapes[t].det + BASE_DETAIL)
+        .replace(/ class="hl"/g, ' fill="' + c.hl + '" stroke="' + c.hl + '" fill-opacity="' + c.hlo + '" stroke-opacity="' + c.hlo + '"')
+        .replace(/ class="sh"/g, ' fill="' + c.sh + '" fill-opacity="' + c.sho + '" stroke="none"')
+        .replace(/ class="in"/g, ' fill="' + c.inner + '" stroke="none"')
+        .replace(/ class="eye"/g, ' fill="' + c.eye + '" stroke="none"')
+        .replace(/ class="ln"( stroke-width="[^"]*")?/g, function(m, w) {
+          return ' fill="none" stroke="' + c.rim + '"' + (w || ' stroke-width="2.6"') + ' stroke-linecap="round" stroke-linejoin="round"';
+        });
+      out[side + t] = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="6 2 88 92">' +
+        '<defs><linearGradient id="a" gradientUnits="userSpaceOnUse" x1="28" y1="14" x2="74" y2="78">' +
+        '<stop offset="0" stop-color="' + c.top + '"/><stop offset=".55" stop-color="' + c.mid + '"/><stop offset="1" stop-color="' + c.bottom + '"/></linearGradient></defs>' +
+        '<ellipse cx="51" cy="86.5" rx="32" ry="5.5" fill="#1e2a33" fill-opacity=".14"/>' +
+        '<g fill="' + c.rim + '" stroke="' + c.rim + '" stroke-width="6.2" stroke-linejoin="round">' + shapes[t].sil + '</g>' +
+        '<g fill="url(#a)">' + shapes[t].sil + '</g>' + det + '</svg>';
     });
   });
   return out;
 }
 var DUO_PIECE_SVG = duoBuildPieces();
 
+// Theme3 (name is provisional, Michael 2026-12-20): a hybrid of the Lichess and Duolingo piece styles.
+// Hybrid pieces: Lichess-style Staunton silhouettes and interior lines (bands,
+// the bishop's cross and slit, the knight's mane, ball-tipped queen points, the
+// king's tall cross) with a Duolingo-style soft finish: a cylinder gradient, a
+// tinted rounded outline, white sheen shapes and a ground shadow. White side is
+// pale blue-grey, black side charcoal. The gradient id "a" is rewritten per
+// instance by pieceSvg(), like the Lichess set's. Markers: class="d" an interior
+// line, class="h" a sheen, class="k" a dark inset.
+function duoBuildHybridPieces() {
+  var base = '<rect x="21" y="77" width="58" height="10" rx="5"/><rect x="27" y="70" width="46" height="8.5" rx="4"/>';
+  var baseLines = '<path d="M27 78.5 L73 78.5" class="d"/><rect x="24" y="82" width="52" height="3" rx="1.5" class="s"/>';
+  var shapes = {
+    P: {
+      body: '<path d="M24 86 Q22 86 23 82 C25 70 33 63.5 40 61 L60 61 C67 63.5 75 70 77 82 Q78 86 76 86Z"/>' +
+        '<path d="M42.5 57 L45 42 L55 42 L57.5 57Z"/><rect x="33" y="53" width="34" height="8.5" rx="4.25"/><circle cx="50" cy="31" r="12.5"/>',
+      detail: '<path d="M29 78 Q50 82.5 71 78" class="d"/><path d="M27 82.5 Q50 86 73 82.5" class="s" fill="none" stroke-width="2.5" stroke-linecap="round"/>',
+      hl: '<ellipse cx="44.5" cy="26.5" rx="4" ry="5.5" transform="rotate(30 44.5 26.5)" class="h"/><path d="M32 79 C33 72 37 68 41 65.5" class="h" fill="none" stroke-width="3.5" stroke-linecap="round"/>'
+    },
+    R: {
+      body: base + '<path d="M32 71 L35 42 L65 42 L68 71Z"/><rect x="29" y="36" width="42" height="8" rx="3.5"/>' +
+        '<path d="M28 38 L28 18 Q28 15 31 15 L35 15 Q38 15 38 18 L38 22 L44.5 22 L44.5 18 Q44.5 15 47.5 15 L52.5 15 Q55.5 15 55.5 18 L55.5 22 L62 22 L62 18 Q62 15 65 15 L69 15 Q72 15 72 18 L72 38Z"/>',
+      detail: '<rect x="38.5" y="17" width="5.5" height="5" rx="1.5" class="k"/><rect x="56" y="17" width="5.5" height="5" rx="1.5" class="k"/>' +
+        '<path d="M29 29 L71 29" class="d"/><path d="M37 50 L63 50" class="d"/>' + baseLines,
+      hl: '<rect x="39" y="46" width="4.5" height="21" rx="2.25" class="h"/><rect x="31" y="18" width="3.5" height="8" rx="1.75" class="h"/>'
+    },
+    N: {
+      body: '<path d="M74 72 C77 56 75 41 68 31 C64 25 59 20 54 18.5 L50 8 Q48.5 6 47 8.5 L43.5 18 C36 20.5 30 27 26 36 C22 43 19 48 19.5 53 C20 58 25 61 30 59.5 C35 58 39 55.5 43.5 52 C42 60 36 65 33 72Z"/>' +
+        '<rect x="21" y="77" width="58" height="10" rx="5"/><rect x="28" y="70" width="48" height="8.5" rx="4"/>',
+      detail: '<path d="M54 23 Q60.5 24 60 30.5 Q66 31.5 65 38 Q70 40.5 68 47 Q72 50 69.5 57" class="d"/><path d="M43.5 52 C48 47 49 41 46.5 37.5" class="d"/>' +
+        '<ellipse cx="43" cy="31" rx="3" ry="3.6" class="k"/><circle cx="24" cy="49" r="1.8" class="k"/><path d="M21 55.5 Q25 57 29 55.5" class="d"/>' + baseLines,
+      hl: '<path d="M46 14 L44.5 20 C37 23 32 29 29 35" class="h" fill="none" stroke-width="3.5" stroke-linecap="round"/><circle cx="44" cy="30" r="1.2" fill="#fff" stroke="none"/>'
+    },
+    B: {
+      body: base + '<path d="M41.5 62 L39 71 L61 71 L58.5 62Z"/><rect x="36" y="57" width="28" height="7" rx="3.5"/>' +
+        '<path d="M50 15.5 C36 25.5 30.5 38 32.5 48 C34 55 39 58.5 42 59.5 L58 59.5 C61 58.5 66 55 67.5 48 C69.5 38 64 25.5 50 15.5Z"/><circle cx="50" cy="10.5" r="5.5"/>',
+      detail: '<path d="M47 36 L47 50 M40 43 L54 43" class="d" stroke-width="2.6"/><path d="M55 23.5 L62.5 36.5" class="c"/>' + baseLines,
+      hl: '<ellipse cx="38.5" cy="42" rx="2.6" ry="9" transform="rotate(12 38.5 42)" class="h"/><circle cx="48" cy="8.8" r="1.7" class="h"/>'
+    },
+    Q: {
+      body: base + '<path d="M29 71 L31 62 L69 62 L71 71Z"/>' +
+        '<path d="M26 64 L17 28 L34 49 L31 21 L44 45 L50 17 L56 45 L69 21 L66 49 L83 28 L74 64Z"/>' +
+        '<rect x="25" y="58" width="50" height="8" rx="4"/>' +
+        '<circle cx="17" cy="26" r="4.5"/><circle cx="31" cy="18.5" r="4.5"/><circle cx="50" cy="13" r="5"/><circle cx="69" cy="18.5" r="4.5"/><circle cx="83" cy="26" r="4.5"/>',
+      detail: '<path d="M27 53 Q50 48 73 53" class="d"/>' + baseLines,
+      hl: '<path d="M30 56 L25 38" class="h" fill="none" stroke-width="3" stroke-linecap="round"/><circle cx="48.5" cy="11.5" r="1.5" class="h"/>'
+    },
+    K: {
+      body: base + '<path d="M29 71 L31 62 L69 62 L71 71Z"/>' +
+        '<path d="M50 24 C56.5 28 57.5 37 50 46 C42.5 37 43.5 28 50 24Z"/>' +
+        '<path d="M28 63 C18 56 14 44 21 36.5 C28.5 29 41 32 50 43 C59 32 71.5 29 79 36.5 C86 44 82 56 72 63Z"/>' +
+        '<rect x="26" y="58" width="48" height="8" rx="4"/>' +
+        '<path d="M46.5 4.5 L53.5 4.5 L53.5 9.5 L58.5 9.5 L58.5 15.5 L53.5 15.5 L53.5 24 L46.5 24 L46.5 15.5 L41.5 15.5 L41.5 9.5 L46.5 9.5Z"/>',
+      detail: '<path d="M30 56 C23 50 21 44 25 40 C30 35.5 40 38 47 49 M70 56 C77 50 79 44 75 40 C70 35.5 60 38 53 49" class="d"/>' + baseLines,
+      hl: '<path d="M23 47 C22 43 24 39 28 37.5" class="h" fill="none" stroke-width="3" stroke-linecap="round"/><rect x="48" y="7" width="2" height="6" rx="1" class="h"/>'
+    }
+  };
+  var look = {
+    w: { stops: ['#f2f6f9', '#dae3ea', '#b3c3d0'], rim: '#7a90a2', line: '#7a90a2', lineOp: '.8', hlOp: '.9', ink: '#52677a', slit: '#52677a', shadow: '.2' },
+    b: { stops: ['#83888e', '#5c6065', '#35383c'], rim: '#1d2023', line: '#dfe3e7', lineOp: '.62', hlOp: '.3', ink: '#1d2023', slit: '#dfe3e7', shadow: '.26' }
+  };
+  var out = {};
+  ['w', 'b'].forEach(function(side) {
+    var c = look[side];
+    Object.keys(shapes).forEach(function(t) {
+      var s = shapes[t];
+      var fix = function(str) {
+        return str
+          .replace(/ class="d"( stroke-width="[^"]*")?/g, function(m, w) {  // an explicit stroke-width wins over the default (one attribute only)
+            return ' fill="none" stroke="' + c.line + '" stroke-opacity="' + c.lineOp + '"' + (w || ' stroke-width="2"') + ' stroke-linecap="round"';
+          })
+          .replace(/ class="h"( fill="none")?/g, function(m, strokeOnly) {  // a highlight LINE carries fill="none": keep it a stroke, with no second fill attribute
+            return (strokeOnly ? ' fill="none"' : ' fill="#fff" fill-opacity="' + c.hlOp + '"') + ' stroke="#fff" stroke-opacity="' + c.hlOp + '"';
+          })
+          .replace(/ class="k"/g, ' fill="' + c.ink + '" stroke="none"')
+          .replace(/ class="c"( stroke-width="[^"]*")?/g, function(m, w) {
+            return ' fill="none" stroke="' + c.slit + '"' + (w || ' stroke-width="2.8"') + ' stroke-linecap="round"';
+          })
+          .replace(/ class="s"( fill="none")?/g, function(m, strokeOnly) {  // same rule for shade lines
+            return (strokeOnly ? ' fill="none"' : ' fill="#000" fill-opacity=".1"') + ' stroke="#000" stroke-opacity=".1"';
+          });
+      };
+      out[side + t] = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="4 3 92 92">' +
+        '<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + c.stops[0] + '"/>' +
+        '<stop offset=".5" stop-color="' + c.stops[1] + '"/><stop offset="1" stop-color="' + c.stops[2] + '"/></linearGradient></defs>' +
+        '<ellipse cx="50" cy="88.5" rx="35" ry="6" fill="#000" fill-opacity="' + c.shadow + '"/>' +
+        '<g fill="url(#a)" stroke="' + c.rim + '" stroke-width="3" stroke-linejoin="round">' + s.body + '</g>' +
+        '<g stroke-width="0">' + fix(s.hl) + '</g>' + fix(s.detail) + '</svg>';
+    });
+  });
+  return out;
+}
+var DUO_HYBRID_PIECE_SVG = duoBuildHybridPieces();
+
 // The coach: an original Claude Robot (a rounded head, antenna and friendly face), not the Duolingo owl.
 var DUO_ROBOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100">' +
-  '<line x1="50" y1="12" x2="50" y2="24" stroke="#b5502f" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="10" r="5" fill="#f2b8a0" stroke="#b5502f" stroke-width="3"/>' +
-  '<rect x="16" y="24" width="68" height="52" rx="20" fill="#d97757" stroke="#b5502f" stroke-width="4"/>' +
-  '<rect x="26" y="34" width="48" height="32" rx="14" fill="#fff4ee"/>' +
-  '<circle cx="39" cy="48" r="5.5" fill="#3c3c3c"/><circle cx="61" cy="48" r="5.5" fill="#3c3c3c"/><circle cx="40.8" cy="46.2" r="1.8" fill="#fff"/><circle cx="62.8" cy="46.2" r="1.8" fill="#fff"/>' +
-  '<path d="M40 57 Q50 65 60 57" fill="none" stroke="#3c3c3c" stroke-width="3.5" stroke-linecap="round"/>' +
-  '<rect x="8" y="42" width="8" height="16" rx="4" fill="#b5502f"/><rect x="84" y="42" width="8" height="16" rx="4" fill="#b5502f"/>' +
-  '<rect x="34" y="78" width="32" height="14" rx="6" fill="#d97757" stroke="#b5502f" stroke-width="4"/></svg>';
+  '<ellipse cx="50" cy="95" rx="26" ry="3.5" fill="#000" fill-opacity=".12"/>' +
+  '<path d="M50 13 L50 25" stroke="#b5502f" stroke-width="5" stroke-linecap="round"/>' +
+  '<circle cx="50" cy="10" r="6" fill="#f0a383" stroke="#b5502f" stroke-width="3.5"/><circle cx="48" cy="8" r="2" fill="#fff" fill-opacity=".8"/>' +
+  '<rect x="7" y="41" width="11" height="19" rx="5.5" fill="#c9623f" stroke="#b5502f" stroke-width="3.5"/>' +
+  '<rect x="82" y="41" width="11" height="19" rx="5.5" fill="#c9623f" stroke="#b5502f" stroke-width="3.5"/>' +
+  '<rect x="33" y="76" width="34" height="16" rx="7" fill="#d97757" stroke="#b5502f" stroke-width="4"/>' +
+  '<path d="M35 85 L65 85 Q65 90 60 90 L40 90 Q35 90 35 85Z" fill="#7a2e16" fill-opacity=".18"/>' +
+  '<rect x="16" y="24" width="68" height="54" rx="22" fill="#d97757" stroke="#b5502f" stroke-width="4"/>' +
+  '<path d="M82 46 L82 56 Q82 76 62 76 L38 76 Q22 76 18.5 64 Q30 71 50 71 L60 71 Q78 71 82 56Z" fill="#7a2e16" fill-opacity=".16"/>' +
+  '<path d="M23 44 Q23 30 38 28 L44 28 Q30 33 28.5 46Z" fill="#fff" fill-opacity=".35"/>' +
+  '<rect x="26" y="35" width="48" height="31" rx="14" fill="#fff4ee" stroke="#b5502f" stroke-width="2.5" stroke-opacity=".55"/>' +
+  '<path d="M72 47 L72 52 Q72 64 60 64 L41 64 Q29 64 28.5 58 Q35 61 45 61 L58 61 Q70 61 72 47Z" fill="#e8c9ba" fill-opacity=".6"/>' +
+  '<ellipse cx="32" cy="56" rx="4" ry="2.5" fill="#f29b7e" fill-opacity=".55"/><ellipse cx="68" cy="56" rx="4" ry="2.5" fill="#f29b7e" fill-opacity=".55"/>' +
+  '<ellipse cx="39" cy="48" rx="5.5" ry="6.2" fill="#3c3c3c"/><ellipse cx="61" cy="48" rx="5.5" ry="6.2" fill="#3c3c3c"/>' +
+  '<circle cx="41" cy="45.8" r="2" fill="#fff"/><circle cx="63" cy="45.8" r="2" fill="#fff"/>' +
+  '<path d="M42 57 Q50 64 58 57" fill="none" stroke="#3c3c3c" stroke-width="3.5" stroke-linecap="round"/></svg>';
 /* TASK_3760_DUO_END */
 
 var pieceSvgUid = 0;
 function pieceSvg(piece) {
   var key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
-  var raw = (duoThemeOn ? DUO_PIECE_SVG : PIECE_SVG)[key];
+  var raw = (duoThemeOn ? (duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
   if (!raw) return '';
   pieceSvgUid += 1;
   var uid = 'pg' + pieceSvgUid;
@@ -4162,9 +4336,12 @@ function duoOnPlayerMove(move) {
     duoSay('+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.');
   }
 }
-function duoSetTheme(on) {
-  on = !!on;
-  if (on === duoThemeOn) return;
+function duoSetTheme(id) {
+  id = id === 1 || id === 2 ? id : 0;
+  if (id === duoThemeId) return;
+  var on = id > 0;
+  var wasOn = duoThemeOn;
+  duoThemeId = id;
   duoThemeOn = on;
   var c = on ? DUO_COLORS : LICHESS_COLORS;
   LIGHT_SQUARE = c.light; DARK_SQUARE = c.dark; HIGHLIGHT_COLOR = c.highlight;
@@ -4172,13 +4349,13 @@ function duoSetTheme(on) {
   var header = duoEl('duoHeader');
   if (header) header.hidden = !on;
   if (!on) duoUpdateBanner();
-  if (on) {
+  if (on && !wasOn) {
     var robot = duoEl('duoRobot');
     if (robot) robot.innerHTML = DUO_ROBOT_SVG;
     duoResetRun();
     duoSay("Let's play some chess!");
     if (duoTimer === null) duoTimer = setInterval(duoTick, 250);
-  } else if (duoTimer !== null) {
+  } else if (!on && duoTimer !== null) {
     clearInterval(duoTimer); duoTimer = null;
   }
   if (typeof boardEl !== 'undefined' && boardEl && typeof render === 'function') render();
@@ -4632,8 +4809,8 @@ var USER_SETTINGS = [
     hint: 'Train: a sound alternative to a favorite becomes your newest favorite instead of counting as a mistake. Turn it on while you expand your repertoire and off for ordinary drilling. Turning it off keeps what you saved.' },
   { key: 'highlightBestMove', label: 'Highlight the best move (experimental)', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
-  { key: 'boardTheme', label: 'Duolingo board theme', unit: 'on/off', min: 0, max: 1, def: 0, kind: 'toggle',
-    hint: 'Appearance: soft grey squares, flat rounded pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. Off keeps the Lichess look.' }
+  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 2, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'Theme3'],
+    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. Theme3 uses the same screen with pieces that blend the Lichess and Duolingo styles. Lichess is the default look.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
@@ -5349,7 +5526,7 @@ function applyUserSettings(values) {
   trainMaxDue = values.maxDue;
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
-  duoSetTheme(values.boardTheme === 1);
+  duoSetTheme(values.boardTheme);
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
   renderRepertoireStats();
@@ -5396,6 +5573,7 @@ function setSettingsStatus(text, isError) {
 }
 
 function settingDefaultText(def) {
+  if (def.kind === 'choice') return def.choices[def.def];
   return def.kind === 'toggle' ? (def.def === 1 ? 'on' : 'off') : String(def.def);
 }
 
@@ -5428,9 +5606,16 @@ function buildSettingsRows() {
       if (grouped) caption.setAttribute('for', 'setting-' + def.key);
       caption.style.cssText = 'font-size:12px; color:var(--text-secondary, #aaa);';
       caption.textContent = grouped ? def.short : '';
-      var input = document.createElement('input');
+      var input = document.createElement(def.kind === 'choice' ? 'select' : 'input');
       input.id = 'setting-' + def.key;
-      if (def.kind === 'toggle') {  // #830b: on/off, stored as 1/0 like every other setting (an integer in the rules)
+      if (def.kind === 'choice') {
+        def.choices.forEach(function(name, i) {
+          var opt = document.createElement('option');
+          opt.value = String(i);
+          opt.textContent = name;
+          input.appendChild(opt);
+        });
+      } else if (def.kind === 'toggle') {  // #830b: on/off, stored as 1/0 like every other setting (an integer in the rules)
         input.type = 'checkbox';
       } else {
         input.type = 'number';
@@ -5443,14 +5628,14 @@ function buildSettingsRows() {
       input.setAttribute('aria-describedby', 'settingState-' + r.id + ' settingHint-' + r.id);
       if (grouped) cell.appendChild(caption);
       cell.appendChild(input);
-      if (!grouped && def.kind !== 'toggle') {
+      if (!grouped && def.kind !== 'toggle' && def.kind !== 'choice') {
         var unit = document.createElement('span');
         unit.style.cssText = 'font-size:12px; color:var(--text-secondary, #aaa);';
         unit.textContent = def.unit;
         cell.appendChild(unit);
       }
       controls.appendChild(cell);
-      input.addEventListener(def.kind === 'toggle' ? 'change' : 'input', function() {
+      input.addEventListener(def.kind === 'toggle' || def.kind === 'choice' ? 'change' : 'input', function() {
         if (!settingsDirty) settingsDirty = {};
         settingsDirty[def.key] = true;
         input.removeAttribute('aria-invalid');
@@ -5497,7 +5682,7 @@ function renderSettings() {
     var row = settingsRowsEl.querySelector('[data-row="' + r.id + '"]');
     if (!row) return;
     r.defs.forEach(function(def) {
-      var input = row.querySelector('[data-setting="' + def.key + '"] input');
+      var input = row.querySelector('[data-setting="' + def.key + '"] input, [data-setting="' + def.key + '"] select');
       input.disabled = !settingsLoaded;  // unavailable: Close would have nothing to save, so don't let edits be typed and lost
       if (!(settingsDirty && settingsDirty[def.key])) {
         if (def.kind === 'toggle') input.checked = resolved.values[def.key] === 1;
@@ -5544,7 +5729,7 @@ function saveSettingsFromDialog() {
   var resolved = settingsResolved || resolveUserSettings(null);
   var inputs = {};
   USER_SETTINGS.forEach(function(def) {
-    var input = settingsRowsEl.querySelector('[data-setting="' + def.key + '"] input');
+    var input = settingsRowsEl.querySelector('[data-setting="' + def.key + '"] input, [data-setting="' + def.key + '"] select');
     inputs[def.key] = def.kind === 'toggle' ? (input.checked ? '1' : '0') : input.value;
     input.removeAttribute('aria-invalid');
   });
