@@ -215,11 +215,11 @@ body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, 
 <p id="buildStamp" style="margin:0; font-size:11px; color:var(--text-muted, #999);"></p>
 </div>
 <div id="leftPanel">
-<div class="panelCard"><span class="paneTitle">Analysis</span>
-<div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+<div class="panelCard">
+<div style="display:flex; align-items:center; gap:8px;">
 <label style="font-size:13px; color:var(--text-secondary, #aaa); display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none;">
 <input id="analysisModeCheckbox" type="checkbox">
-Analysis mode
+Analysis
 </label>
 <span id="evalBadge" style="display:none; font-size:13px; font-weight:600; padding:2px 8px; border-radius:4px; background:var(--bg-secondary, #3a3a3c); border:1px solid #888;"></span>
 </div>
@@ -319,7 +319,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "9fa1004 \u00b7 2026-12-21 22:35 UTC";
+var BOARD_BUILD = "5722312 \u00b7 2026-12-21 22:37 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5178,7 +5178,7 @@ var USER_SETTINGS = [
 // Presentation only: every setting keeps its own stored key, bounds and default.
 var USER_SETTING_GROUPS = {
   analysis: { title: 'Analysis',
-    hint: 'Local Stockfish search in Analysis mode; stops at the depth or time, whichever comes first.' },
+    hint: 'Local Stockfish search when Analysis is ticked; stops at the depth or time, whichever comes first.' },
   guard: { title: 'Repertoire check',
     hint: 'Local Stockfish search for the weak-move check when Lichess has no cached evaluation.' }
 };
