@@ -106,6 +106,7 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoPoints::before { content:"\25B2\00a0"; font-size:12px; }
 #duoClock { color:#8fa3ad; }
 #duoClock.duoLow { color:#ea2b2b; }
+#duoClock.duoIdle { opacity:.55; }
 #duoTitle { margin:10px 0 6px; font-size:26px; font-weight:800; color:var(--text-primary, #eee); }
 #duoCoach { display:flex; align-items:center; gap:12px; }
 #duoRobot { flex:0 0 64px; width:64px; height:64px; }
@@ -308,7 +309,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "9119142 \u00b7 2026-12-21 01:07 UTC";
+var BOARD_BUILD = "ddc8967 \u00b7 2026-12-21 01:09 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4056,6 +4057,13 @@ function duoClockText(ms) {
 }
 
 // The clock runs only while it is the player's turn and stops at zero (the game goes on).
+// Training starts the clock at the full time; stopping it (or never starting) leaves it idle at 0:00.
+// -> the remaining milliseconds after this tick. wasTraining/training: whether a training session was / is active.
+function duoClockSync(remainingMs, wasTraining, training) {
+  if (!training) return 0;
+  return wasTraining ? remainingMs : DUO_CLOCK_MS;
+}
+
 function duoClockAdvance(remainingMs, elapsedMs, running) {
   if (!running || !(elapsedMs > 0)) return Math.max(0, remainingMs);
   return Math.max(0, remainingMs - elapsedMs);
@@ -4289,28 +4297,38 @@ function pieceSvg(piece) {
 }
 
 /* TASK_3760_DUO_UI_START */
-var duoPoints = 0, duoRemainingMs = DUO_CLOCK_MS, duoLastTickAt = 0, duoTimer = null;
+var duoPoints = 0, duoRemainingMs = 0, duoLastTickAt = 0, duoTimer = null, duoWasTraining = false;
+function duoIsTraining() { return typeof train !== 'undefined' && !!train; }
 function duoEl(id) { return document.getElementById(id); }
 function duoRenderHud() {
   var pts = duoEl('duoPoints'), clk = duoEl('duoClock');
   if (pts) pts.textContent = duoPointsText(duoPoints);
-  if (clk) { clk.textContent = duoClockText(duoRemainingMs); clk.classList.toggle('duoLow', duoRemainingMs <= 60000); }
+  if (clk) { clk.textContent = duoClockText(duoRemainingMs); clk.classList.toggle('duoLow', duoWasTraining && duoRemainingMs <= 60000); clk.classList.toggle('duoIdle', !duoWasTraining); }
 }
 function duoSay(text) {
   var bubble = duoEl('duoBubble');
   if (bubble && duoThemeOn && text) bubble.textContent = text;
 }
 function duoResetRun() {
-  duoPoints = 0; duoRemainingMs = DUO_CLOCK_MS; duoLastTickAt = Date.now();
+  duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
+  duoRenderHud();
+}
+// Each new training line gives the clock its full time again (only while training; idle stays idle).
+function duoRestartClock() {
+  if (!duoIsTraining()) return;
+  duoRemainingMs = DUO_CLOCK_MS; duoLastTickAt = Date.now();
   duoRenderHud();
 }
 function duoPlayerToMove() {
   if (game.isGameOver()) return false;  // nobody has a move left: the clock stops
-  if (typeof train !== 'undefined' && train) return !train.busy && game.turn() === train.color;
-  return true;
+  if (duoIsTraining()) return !train.busy && game.turn() === train.color;
+  return false;  // no training session: the clock is idle
 }
 function duoTick() {
   var now = Date.now();
+  var training = duoIsTraining();
+  duoRemainingMs = duoClockSync(duoRemainingMs, duoWasTraining, training);
+  duoWasTraining = training;
   duoRemainingMs = duoClockAdvance(duoRemainingMs, now - duoLastTickAt, duoPlayerToMove());
   duoLastTickAt = now;
   duoRenderHud();
@@ -7582,6 +7600,7 @@ function stopTraining(message, uidOverride) {
   trainMessageEl.textContent = message || 'Training stopped.';
   trainStatsEl.textContent = 'Session: ' + trainStatsLine(t.stats);
   lastTrainMissed = t.stats.missed;  // #675: kept after Stop, jumpable now
+  if (typeof duoTick === 'function') duoTick();  // the clock goes idle at once, not at the next tick
   trainSaveRating(t, uidOverride);  // #1145: flush rated moves, if any
   updateTrainUI();
   render();
@@ -7742,6 +7761,8 @@ function trainEndLine(message) {
 
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
 function trainNextLine(t) {
+  duoRestartClock();  // the Duolingo clock starts over with each line
+
   while (game.history().length > t.rootPly) game.undo();
   t.gapPending = false;
   t.changeEndPly = 0;  // #830b: the post-change allowance belongs to the line that made the change
@@ -8574,6 +8595,7 @@ function trainShowNextStep(t) {
 
 function trainNextStepResume(t) {
   if (train !== t) return;
+  duoRestartClock();  // Keep re-training / pulling more cards starts a fresh run of lines
   trainHideNextStep();
   t.busy = false;
   viewPly = game.history().length;
