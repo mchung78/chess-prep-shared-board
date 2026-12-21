@@ -92,7 +92,7 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
   as the board column (contain:size keeps its content from stretching the
   row), so the move list fills the space beside the board and scrolls.
 */
-#boardLayout { --gap:24px; --side-min:240px; --board-col:clamp(352px, calc(100% - 2 * var(--side-min) - 2 * var(--gap)), 596px);
+#boardLayout { --gap:24px; --side-min:240px; --board-col:clamp(352px, calc(100% - 2 * var(--side-min) - 2 * var(--gap)), clamp(596px, 36vw, 1100px));
   display:grid; align-items:start; column-gap:var(--gap); row-gap:16px;
   grid-template-columns:minmax(var(--side-min), 1fr) var(--board-col) minmax(var(--side-min), 1fr);
   grid-template-areas:"left board right"; }
@@ -309,7 +309,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "ddc8967 \u00b7 2026-12-21 01:09 UTC";
+var BOARD_BUILD = "2c66c9a \u00b7 2026-12-21 03:16 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -355,9 +355,12 @@ var authBtnEl = document.getElementById('authBtn');
 var authStatusEl = document.getElementById('authStatus');
 
 /* TASK_467_BOARD_RESIZE_START - pure calculation is exercised by the Node regression test. */
+// The board column grows with the window above about 1650px wide (36vw, at most 1100px), so large monitors get a larger board;
+// the column width, not this cap, is what normally limits the squares ((1100 - 20) / 8 = 135).
+var MAX_SQUARE_SIZE = 136;
 function calculateSquareSize(containerWidth, availableHeight) {
   var widthLimited = (containerWidth - 20) / 8; // rank labels and their margin
-  return Math.max(24, Math.min(72, Math.floor(widthLimited), Math.floor(availableHeight / 8)));
+  return Math.max(24, Math.min(MAX_SQUARE_SIZE, Math.floor(widthLimited), Math.floor(availableHeight / 8)));
 }
 /* TASK_467_BOARD_RESIZE_END */
 
