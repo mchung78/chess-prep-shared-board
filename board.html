@@ -231,7 +231,7 @@ Analysis
 </details>
 <details id="gamesPanel" class="panelCard" style="display:none; font-size:13px;">
 <summary style="cursor:pointer; color:var(--text-secondary, #aaa);">Games <span id="gamesCount"></span></summary>
-<p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);">Your Lichess games from the last <span id="gamesDays">90</span> days, newest first. Click one to load it; the current game is kept in History. <a href="#" id="gamesRefresh">Refresh</a></p>
+<p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);">Your Lichess and Agent-Chess games, newest first; the last 7 days come first. Click one to load it; the current game is kept in History. <span id="gamesFilter" role="group" aria-label="Show games from"><button type="button" data-filter="all">All</button> <button type="button" data-filter="lichess">Lichess</button> <button type="button" data-filter="agent">Agent-Chess</button></span> <a href="#" id="gamesRefresh">Refresh Lichess</a><span id="gamesDays" hidden>90</span></p>
 <ol id="gamesList" style="list-style:none; padding:0; margin:0; max-height:200px; overflow-y:auto;"></ol>
 </details>
 <details id="historyPanel" class="panelCard" style="display:none; font-size:13px;">
@@ -319,7 +319,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "5722312 \u00b7 2026-12-21 22:37 UTC";
+var BOARD_BUILD = "b25d8d0 \u00b7 2026-12-21 22:56 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -570,6 +570,7 @@ function handleBoardAuthChange(user) {
   authGeneration++;  // #3761: every sign-in or sign-out starts a new generation; async completions from an older one are ignored
   if (!user && train) stopTraining('Signed out, so training stopped.', prevUid);  // #648
   updateAuthUI();
+  try { if (typeof renderGames === 'function') renderGames(); } catch (e) { /* the Games list is rebuilt once its state exists */ }   // #3913: another account's Agent-Chess games leave the list at once
   if (typeof refreshTestUserRow === 'function') refreshTestUserRow();  // #3761
   attachRepertoire(user);  // TASK_629
   attachGameMistakes(user);  // #668: per-uid Lichess link + sync cursor
@@ -8805,6 +8806,9 @@ function sparFinish(t, result) {
     v: SPAR_CONFIG.logVersion, id: sp.id, seed: sp.seed, engine: SPAR_CONFIG.version, engine_color: sp.engineColor,
     result_for_engine: result, engine_elo: sp.eloLevel, start_fen: sp.startFen, handoff: sp.handoff, pgn: game.pgn(), moves: sp.log, resigned: !!sp.resignedBy, resigned_by: sp.resignedBy || null
   };
+  agentGamesRecord({ id: sp.id, ts: Date.now(), result: agentGameResultForPlayer(result), color: sp.engineColor === 'w' ? 'b' : 'w', elo: sp.eloLevel,
+    resigned: !!sp.resignedBy, startFen: baseFen, movesSan: game.history().join(' ') });   // #3913: the player's Games list
+  if (typeof renderGames === 'function') renderGames();
   sparShowGameButtons(true);
   sparSyncResign();
   if (sp.engineMoves.length > 0) sparEloRecordGame(sp.eloLevel, result);   // a game the engine never moved in tells nothing about strength
@@ -9581,58 +9585,173 @@ async function syncGameMistakes() {
   return counts;
 }
 
+/* TASK_3913_GAMES_START */
+// #3913: Agent-Chess games kept in this browser next to the cached Lichess games. A "row" is { kind: 'lichess'|'agent', id, t, ... }.
+var AGENT_GAMES_KEY = 'chessPrepBoard.agentGames.v1';
+var AGENT_GAMES_MAX = 200;
+var GAMES_RECENT_DAYS = 7;
+function agentGamesParse(text) {
+  var out = [];
+  try {
+    var data = JSON.parse(text);
+    if (!Array.isArray(data)) return out;
+    data.forEach(function(g) {
+      if (!g || typeof g.id !== 'string' || typeof g.ts !== 'number' || !isFinite(g.ts) || typeof g.movesSan !== 'string') return;
+      if (g.result !== 'win' && g.result !== 'loss' && g.result !== 'draw') return;
+      out.push({ id: g.id.slice(0, 60), ts: g.ts, result: g.result, color: g.color === 'b' ? 'b' : 'w', elo: typeof g.elo === 'number' && isFinite(g.elo) ? Math.round(g.elo) : null,
+        resigned: !!g.resigned, startFen: typeof g.startFen === 'string' ? g.startFen.slice(0, 100) : '', movesSan: g.movesSan.slice(0, 4000) });
+    });
+  } catch (e) { return []; }
+  return out.slice(-AGENT_GAMES_MAX);
+}
+// The player's result (the spar log keeps the engine's): the engine's win is my loss.
+function agentGameResultForPlayer(resultForEngine) { return resultForEngine === 'win' ? 'loss' : resultForEngine === 'loss' ? 'win' : 'draw'; }
+function agentGameText(g, now) {
+  var d = new Date(g.ts);
+  var moves = g.movesSan ? g.movesSan.split(' ').filter(Boolean).length : 0;
+  var score = g.result === 'draw' ? '\u00bd\u2013\u00bd draw' : ((g.result === 'win') === (g.color === 'w') ? '1\u20130' : '0\u20131') + ' ' + g.result;
+  return d.getUTCDate() + ' ' + GAME_MONTHS[d.getUTCMonth()] + ' \u00b7 ' + (g.color === 'b' ? '\u25cb' : '\u25cf') + ' vs Agent-Chess' + (g.elo ? ' (' + g.elo + ')' : '') +
+    ' \u00b7 ' + score + (g.resigned ? ' (resigned)' : '') + ' \u00b7 ' + Math.ceil(moves / 2) + ' moves';
+}
+// Merge Lichess and Agent-Chess rows, newest first, and split off the last 7 days. filter: 'all' | 'lichess' | 'agent'.
+function gamesMerged(lichessRows, agentRows, filter) {
+  var rows = [];
+  if (filter !== 'agent') lichessRows.forEach(function(r) { rows.push({ kind: 'lichess', id: r.id, t: r.createdAt, row: r }); });
+  if (filter !== 'lichess') agentRows.forEach(function(g) { rows.push({ kind: 'agent', id: g.id, t: g.ts, game: g }); });
+  rows.sort(function(a, b) { return (b.t - a.t) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
+  return rows;
+}
+function gamesSplitRecent(rows, now) {
+  var cutoff = now - GAMES_RECENT_DAYS * GAME_DAY_MS;
+  return { recent: rows.filter(function(r) { return r.t >= cutoff; }), older: rows.filter(function(r) { return r.t < cutoff; }) };
+}
+/* TASK_3913_GAMES_END */
+
 /*
   #684: the Games panel. Shown when signed in with a Lichess link held in
   Firebase; the list follows lichess/<uid>/games (a sync in another
   browser shows up too). Rows are disabled while Train runs.
 */
+var gamesFilter = 'all';
+try { var savedGamesFilter = localStorage.getItem('chessPrepBoard.gamesFilter'); if (savedGamesFilter === 'lichess' || savedGamesFilter === 'agent') gamesFilter = savedGamesFilter; } catch (e) { /* ignore */ }
+// Dot, #3919 round 1: the history is per player. A signed-in account has its own list, guests share a separate one, so signing out
+// or switching accounts in one browser never shows another player's games.
+function agentGamesKey() { return AGENT_GAMES_KEY + '.' + (currentUser && currentUser.uid ? 'u:' + currentUser.uid : 'guest'); }
+function agentGamesLoad() {
+  try { return agentGamesParse(localStorage.getItem(agentGamesKey()) || '[]'); } catch (e) { return []; }
+}
+// Kept for every finished Agent-Chess game, whoever is signed in: this is the player's own history in this browser (#3913).
+function agentGamesRecord(entry) {
+  try {
+    var all = agentGamesLoad().filter(function(g) { return g.id !== entry.id; });
+    all.push(entry);
+    localStorage.setItem(agentGamesKey(), JSON.stringify(all.slice(-AGENT_GAMES_MAX)));
+  } catch (e) { /* storage full or blocked: the game is still in the spar log */ }
+}
+function gamesAppendHeading(list, text) {
+  var li = document.createElement('li');
+  li.className = 'games-head';
+  li.textContent = text;
+  li.style.cssText = 'font-weight:600; margin:6px 0 2px; color:var(--text-primary, #eee);';
+  list.appendChild(li);
+}
+function gamesAppendRow(list, r, targetsById) {
+  var li = document.createElement('li');
+  li.style.display = 'flex';
+  li.style.gap = '6px';
+  li.style.alignItems = 'baseline';
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'games-entry';
+  btn.dataset.id = r.id;
+  btn.dataset.kind = r.kind;
+  btn.disabled = !!train;
+  li.appendChild(btn);
+  if (r.kind === 'agent') {
+    btn.textContent = agentGameText(r.game);  // display text: never innerHTML
+    btn.title = 'Load this Agent-Chess game as the shared game (the current one is kept in History)';
+    btn.addEventListener('click', function() { loadAgentGame(r.game); });
+  } else {
+    btn.textContent = gameRowText(r.id, r.row, targetsById);
+    btn.title = (targetsById[r.id] && gameMistakeMessage(targetsById[r.id])) ||
+      'Load this game as the shared game (the current one is kept in History)';
+    btn.addEventListener('click', function() { loadCachedGame(r.id, r.row, targetsById); });
+    var link = document.createElement('a');
+    link.href = 'https://lichess.org/' + encodeURIComponent(r.id);
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = 'Open on Lichess';
+    link.textContent = '\u2197';
+    li.appendChild(link);
+  }
+  list.appendChild(li);
+}
 function renderGames() {
   var panel = document.getElementById('gamesPanel');
   if (!panel) return;
   var st = gameMistakesState;
-  var show = !!(currentUser && st && st.username && gameLinkMode === 'firebase');
+  var lichessOn = !!(currentUser && st && st.username && gameLinkMode === 'firebase');
+  var agentRows = agentGamesLoad();
+  var show = lichessOn || agentRows.length > 0;
   panel.style.display = show ? '' : 'none';
+  var refresh = document.getElementById('gamesRefresh');
+  if (refresh) refresh.style.display = lichessOn ? '' : 'none';
+  Array.prototype.forEach.call(document.querySelectorAll('#gamesFilter button'), function(b) {
+    b.style.fontWeight = b.dataset.filter === gamesFilter ? '700' : '';
+    b.setAttribute('aria-pressed', b.dataset.filter === gamesFilter ? 'true' : 'false');
+  });
   if (!show) return;
   var list = document.getElementById('gamesList');
   var count = document.getElementById('gamesCount');
   var days = document.getElementById('gamesDays');
   if (days) days.textContent = String(GAME_CACHE.maxAgeDays);
-  var rows = sortedGames(pruneGameCache(gamesCache || {}, Date.now(), GAME_CACHE));
-  var targetsById = gameTargetsById(st.targets);
+  var lichessRows = lichessOn ? sortedGames(pruneGameCache(gamesCache || {}, Date.now(), GAME_CACHE)) : [];
+  var targetsById = lichessOn ? gameTargetsById(st.targets) : {};
+  var rows = gamesMerged(lichessRows, agentRows, gamesFilter);
   count.textContent = rows.length ? '(' + rows.length + ')' : '';
   list.textContent = '';
   if (!rows.length) {
     var empty = document.createElement('li');
-    empty.textContent = 'No games yet - they appear after the next Lichess sync.';
+    empty.textContent = gamesFilter === 'agent' ? 'No Agent-Chess games yet - finish a spar game in Train.' :
+      lichessOn ? 'No games yet - they appear after the next Lichess sync.' : 'No games yet.';
     empty.style.color = 'var(--text-secondary, #aaa)';
     list.appendChild(empty);
     return;
   }
-  rows.forEach(function(row) {
-    var li = document.createElement('li');
-    li.style.display = 'flex';
-    li.style.gap = '6px';
-    li.style.alignItems = 'baseline';
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'games-entry';
-    btn.dataset.id = row.id;
-    btn.disabled = !!train;
-    btn.textContent = gameRowText(row.id, row, targetsById);  // display text: never innerHTML
-    btn.title = (targetsById[row.id] && gameMistakeMessage(targetsById[row.id])) ||
-      'Load this game as the shared game (the current one is kept in History)';
-    btn.addEventListener('click', function() { loadCachedGame(row.id, row, targetsById); });
-    var link = document.createElement('a');
-    link.href = 'https://lichess.org/' + encodeURIComponent(row.id);
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.title = 'Open on Lichess';
-    link.textContent = '\u2197';
-    li.appendChild(btn);
-    li.appendChild(link);
-    list.appendChild(li);
-  });
+  var split = gamesSplitRecent(rows, Date.now());
+  if (split.recent.length) { gamesAppendHeading(list, 'Last 7 days (' + split.recent.length + ')'); split.recent.forEach(function(r) { gamesAppendRow(list, r, targetsById); }); }
+  if (split.older.length) { gamesAppendHeading(list, 'Older (' + split.older.length + ')'); split.older.forEach(function(r) { gamesAppendRow(list, r, targetsById); }); }
 }
+
+// Load an Agent-Chess game as the shared line, from the player's side, at the end of the game (#3913).
+function loadAgentGame(g) {
+  if (train) return;
+  var loaded;
+  try {
+    var startFen = g.startFen || new Chess().fen();
+    var replay = new Chess(startFen);
+    var tokens = String(g.movesSan || '').split(' ').filter(Boolean);
+    tokens.forEach(function(san) { replay.move(san); });
+    loaded = decodeSharedState({ schemaVersion: STATE_SCHEMA_VERSION, baseFen: startFen, currentFen: replay.fen(), movesSan: tokens.join(' '), updatedAt: 0 });
+  } catch (err) {
+    setSyncStatus('error', 'saved game is invalid');
+    return;
+  }
+  game = loaded.game;
+  baseFen = loaded.baseFen;
+  selected = null;
+  flipped = g.color === 'b';
+  viewPly = game.history().length;
+  render();
+  pushSharedState();
+}
+Array.prototype.forEach.call(document.querySelectorAll('#gamesFilter button'), function(b) {
+  b.addEventListener('click', function() {
+    gamesFilter = b.dataset.filter;
+    try { localStorage.setItem('chessPrepBoard.gamesFilter', gamesFilter); } catch (e) { /* ignore */ }
+    renderGames();
+  });
+});
 
 // Load a cached game as the shared line, the way restoreHistoryEntry does
 // (the push archives the current line to History), from my side of the
