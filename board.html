@@ -92,7 +92,7 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
   as the board column (contain:size keeps its content from stretching the
   row), so the move list fills the space beside the board and scrolls.
 */
-#boardLayout { --gap:24px; --side-min:240px; --board-col:clamp(352px, calc(100% - 2 * var(--side-min) - 2 * var(--gap)), 596px);
+#boardLayout { --gap:24px; --side-min:240px; --board-col:clamp(352px, calc(100% - 2 * var(--side-min) - 2 * var(--gap)), clamp(596px, 36vw, 1100px));
   display:grid; align-items:start; column-gap:var(--gap); row-gap:16px;
   grid-template-columns:minmax(var(--side-min), 1fr) var(--board-col) minmax(var(--side-min), 1fr);
   grid-template-areas:"left board right"; }
@@ -309,7 +309,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3761-private-board \u00b7 68650bc \u00b7 2026-12-21 03:14 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-3760-points-engine \u00b7 f13952a \u00b7 2026-12-21 03:44 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -355,9 +355,12 @@ var authBtnEl = document.getElementById('authBtn');
 var authStatusEl = document.getElementById('authStatus');
 
 /* TASK_467_BOARD_RESIZE_START - pure calculation is exercised by the Node regression test. */
+// The board column grows with the window above about 1650px wide (36vw, at most 1100px), so large monitors get a larger board;
+// the column width, not this cap, is what normally limits the squares ((1100 - 20) / 8 = 135).
+var MAX_SQUARE_SIZE = 136;
 function calculateSquareSize(containerWidth, availableHeight) {
   var widthLimited = (containerWidth - 20) / 8; // rank labels and their margin
-  return Math.max(24, Math.min(72, Math.floor(widthLimited), Math.floor(availableHeight / 8)));
+  return Math.max(24, Math.min(MAX_SQUARE_SIZE, Math.floor(widthLimited), Math.floor(availableHeight / 8)));
 }
 /* TASK_467_BOARD_RESIZE_END */
 
@@ -456,6 +459,7 @@ try {
   succeeds or comes back permission-denied.
 */
 var currentUser = null;
+var authGeneration = 0;
 function updateAuthUI() {
   if (!authBtnEl || !authStatusEl) return;
   if (currentUser) {
@@ -475,6 +479,7 @@ function updateAuthUI() {
 function handleBoardAuthChange(user) {
   var prevUid = currentUser && currentUser.uid;
   currentUser = user;
+  authGeneration++;  // #3761: every sign-in or sign-out starts a new generation; async completions from an older one are ignored
   if (!user && train) stopTraining('Signed out, so training stopped.', prevUid);  // #648
   updateAuthUI();
   if (typeof refreshTestUserRow === 'function') refreshTestUserRow();  // #3761
@@ -579,22 +584,50 @@ function readWriterProof(uid) {
 function saveWriterProof(uid) {
   try { localStorage.setItem(WRITER_PROOF_KEY + uid, '1'); } catch (e) { /* private mode: the proof lasts for this page only */ }
 }
+// The newest shared-board snapshot the listener has seen, kept while the board is private (it is not applied then).
+var lastSharedValue = null;
+function noteSharedSnapshot(value) { lastSharedValue = value; }
+// Leaving private mode drops the private line and goes back to the shared board's own position, so nothing played
+// privately can be carried into a shared write (the rules decide who may write, not which mode made the moves).
+function leavePrivateBoard() {
+  if (!privateBoard) return;
+  if (firebaseReady) {
+    // A validated copy of the shared position, or a clean start board when there is none or it will not decode;
+    // either way the private line is gone before the publish gate opens.
+    var pos = { game: new Chess(), baseFen: STANDARD_FEN };
+    if (lastSharedValue) {
+      try { pos = decodeSharedState(lastSharedValue); } catch (e) { pos = { game: new Chess(), baseFen: STANDARD_FEN }; }
+    }
+    if (train) {   // training is private too: what Stop puts back is the shared position, not the private line
+      train.saved.baseFen = pos.baseFen;
+      train.saved.history = pos.game.history();
+      train.saved.viewPly = train.saved.history.length;
+    } else {
+      game = pos.game;
+      baseFen = pos.baseFen;
+      selected = null;
+      viewPly = game.history().length;
+    }
+  }
+  privateBoard = false;
+  if (firebaseReady) {
+    if (!train) render();
+    setSyncStatus(listenerHealthy ? 'synced' : 'connecting');
+  }
+}
 function boardModeFor(uid) {
   if (uid === boardModeUid) return;
   boardModeUid = uid;
   writerProofUid = readWriterProof(uid);
-  if (privateBoard) {
-    privateBoard = false;
-    if (firebaseReady) setSyncStatus(listenerHealthy ? 'synced' : 'connecting');
-  }
+  leavePrivateBoard();
 }
 function isProvenWriter() { return !!currentUser && writerProofUid === currentUser.uid; }
 function setPrivateBoard(on) {
   on = !!on && !isProvenWriter();
   if (on === privateBoard) return;
-  privateBoard = on;
-  if (on) setSyncStatus('private', 'your moves stay on this screen');
-  else if (firebaseReady) setSyncStatus(listenerHealthy ? 'synced' : 'connecting');
+  if (!on) { leavePrivateBoard(); return; }
+  privateBoard = true;
+  setSyncStatus('private', 'your moves stay on this screen');
 }
 function setSyncStatus(state, detail) {
   if (!syncStatusEl) return;
@@ -3818,6 +3851,7 @@ function historyOpening(entry, maxPlies) {
 
 function pushSharedState() {
   var writeUid = currentUser ? currentUser.uid : null;  // #3761: the sign-in this write belongs to
+  var writeGeneration = authGeneration;
   if (train) return;  // #648: training is private - nothing reaches the shared board
   if (privateBoard) return;  // #3761: a test user's board is private
   if (!firebaseReady || !boardRef) return;
@@ -3850,7 +3884,7 @@ function pushSharedState() {
   }
   // #3761: a completion (success or failure) acts only for the sign-in that started the write, and a failure
   // never replaces the status of a board that has turned private meanwhile.
-  var sameSignIn = function() { return currentUser ? currentUser.uid === writeUid : writeUid === null; };
+  var sameSignIn = function() { return writeGeneration === authGeneration && (currentUser ? currentUser.uid === writeUid : writeUid === null); };
   write.then(function() {
     if (!sameSignIn()) return;
     if (writeUid) {
@@ -3918,6 +3952,7 @@ if (firebaseReady) {
     var value = snapshot.val();
     sharedLine = (value && typeof value.baseFen === 'string' && typeof value.movesSan === 'string')
       ? { baseFen: value.baseFen, movesSan: value.movesSan } : null;  // TASK_651: what a replace archives
+    noteSharedSnapshot(value);  // #3761: kept for leaving a private board
     if (value !== null) applyRemoteState(value);
   }, function() {
     listenerHealthy = false;
@@ -4089,12 +4124,40 @@ var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'Theme3'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
-function duoMovePoints(move) {
+function duoMoveGainCp(move) {
   if (!move) return 0;
   var gain = 0;
   if (move.captured && DUO_PIECE_CP[move.captured]) gain += DUO_PIECE_CP[move.captured];
   if (move.promotion && DUO_PIECE_CP[move.promotion]) gain += DUO_PIECE_CP[move.promotion] - DUO_PIECE_CP.p;
-  return Math.floor(gain / 100);
+  return gain;
+}
+function duoMovePoints(move) { return Math.floor(duoMoveGainCp(move) / 100); }
+
+// Points for a played move, judged against the engine (a local Stockfish search of about a quarter of a second):
+//   +1 for a decent move (centipawn loss within the player's weak-move threshold),
+//   +1 more per 100 cp of material it wins, but only for a decent move (a capture that throws the game away earns nothing),
+//   +3 for checkmate.
+// loss: centipawns lost against the engine's best move (mover's view), or null when the engine could not answer;
+// then only the material points score, as before. info: { loss, thresholdCp, gainCp, checkmate }.
+function duoScoreMove(info) {
+  var out = { points: 0, decent: false, capture: 0, mate: 0 };
+  if (!info) return out;
+  var haveLoss = typeof info.loss === 'number' && isFinite(info.loss);
+  out.decent = haveLoss && info.loss <= info.thresholdCp;
+  var materialPts = Math.floor((info.gainCp || 0) / 100);
+  if (out.decent) out.points += 1;
+  if (materialPts > 0 && (out.decent || !haveLoss)) { out.capture = materialPts; out.points += materialPts; }
+  if (info.checkmate) { out.mate = 3; out.points += 3; }
+  return out;
+}
+
+function duoScoreText(score) {
+  var bits = [];
+  if (score.decent) bits.push('a good move');
+  if (score.capture) bits.push('a capture');
+  if (score.mate) bits.push('checkmate');
+  var what = bits.length ? bits.join(' and ') : 'a good one';
+  return '+' + score.points + (score.points === 1 ? ' point' : ' points') + '! ' + what.charAt(0).toUpperCase() + what.slice(1) + '.';
 }
 
 function duoPointsText(n) { return n + (n === 1 ? ' POINT' : ' POINTS'); }
@@ -4347,6 +4410,7 @@ function pieceSvg(piece) {
 }
 
 /* TASK_3760_DUO_UI_START */
+var duoRunId = 0;
 var duoPoints = 0, duoRemainingMs = 0, duoLastTickAt = 0, duoTimer = null, duoWasTraining = false;
 function duoIsTraining() { return typeof train !== 'undefined' && !!train; }
 function duoEl(id) { return document.getElementById(id); }
@@ -4360,6 +4424,7 @@ function duoSay(text) {
   if (bubble && duoThemeOn && text) bubble.textContent = text;
 }
 function duoResetRun() {
+  duoRunId++;   // judgements still in flight belong to the previous run and score nothing
   duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
   duoRenderHud();
 }
@@ -4400,14 +4465,39 @@ function duoUpdateBanner() {
   banner.hidden = false;
   duoSay(end.say);
 }
-function duoOnPlayerMove(move) {
+// The engine's verdict on a move: centipawns lost against the best move after about 0.25 s of local Stockfish, or null.
+var DUO_EVAL_MS = 250;
+function duoEvaluateMoveLoss(fenBefore, move) {
+  if (!fenBefore || !move || !move.from || !move.to) return Promise.resolve(null);
+  var uci = move.from + move.to + (move.promotion || '');
+  return Promise.all([
+    runGuardLocalEval(fenBefore, { timeMs: DUO_EVAL_MS }),
+    runGuardLocalEval(fenBefore, { timeMs: DUO_EVAL_MS, searchMove: uci })
+  ]).then(function(r) {
+    var best = r[0], played = r[1];
+    if (!best) return null;
+    if (guardPvMatchesMove(best.move, move)) return 0;   // the engine's own choice loses nothing (no second, noisier score)
+    if (!played) return null;
+    return Math.max(0, repertoireGuardLoss(best, played, move.color));
+  }, function() { return null; });
+}
+var duoEvalChain = Promise.resolve();   // one judgement at a time, in move order
+function duoOnPlayerMove(move, fenBefore) {
   if (!duoThemeOn) return;
-  var pts = duoMovePoints(move);
-  if (pts > 0) {
-    duoPoints += pts;
-    duoRenderHud();
-    duoSay('+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.');
-  }
+  var run = duoRunId;
+  var checkmate = !!move && /#$/.test(move.san || '');
+  duoEvalChain = duoEvalChain.then(function() {
+    if (run !== duoRunId || !duoThemeOn) return;
+    return duoEvaluateMoveLoss(fenBefore, move).then(function(loss) {
+      if (run !== duoRunId || !duoThemeOn) return;   // a new run (theme switch, Reset) started meanwhile: nothing scores
+      var score = duoScoreMove({ loss: loss, thresholdCp: REPERTOIRE_GUARD.weakMoveCp, gainCp: duoMoveGainCp(move), checkmate: checkmate });
+      if (score.points > 0) {
+        duoPoints += score.points;
+        duoRenderHud();
+        duoSay(duoScoreText(score));
+      }
+    });
+  }).catch(function() { /* scoring never breaks play */ });
 }
 function duoSetTheme(id) {
   id = id === 1 || id === 2 ? id : 0;
@@ -4512,7 +4602,8 @@ function enrollTestUser() {
   testUserBtnEl.disabled = true;
   var uid = currentUser.uid;
   var db = firebase.database();
-  var here = function() { return !!currentUser && currentUser.uid === uid; };  // the account that clicked Join is still signed in
+  var generation = authGeneration;
+  var here = function() { return generation === authGeneration && !!currentUser && currentUser.uid === uid; };  // the account that clicked Join is still signed in
   var say = function(text) { if (here()) setTestUserState(text); };
   function attempt(triesLeft) {
     return Promise.all([db.ref('testUsers/today').once('value'), db.ref('testUsers/activeDays').once('value')]).then(function(r) {
@@ -4608,7 +4699,7 @@ function attemptMove(from, to) {
   var keyBefore = samePositionKey(game);  // TASK_629 (e.p.-normalized)
   var fenBefore = game.fen();
   var move = game.move({ from: from, to: to, promotion: 'q' });
-  if (move) duoOnPlayerMove(move);
+  if (move) duoOnPlayerMove(move, fenBefore);
   // A notice about an earlier move (weak, or unchecked) is gone once another move is made;
   // a rejected weak move stays rejected unless Keep anyway was clicked while it was shown.
   hideRepertoireNotice();
@@ -5190,7 +5281,8 @@ function runGuardLocalEval(fen, opts) {
       if (settled) return; settled = true; clearTimeout(timer);
       guardStockfishWorkers.delete(worker); try { worker.terminate(); } catch (e) {} resolve(value);
     }
-    var timer = setTimeout(function() { finish(null); }, REPERTOIRE_GUARD.localTimeMs + STOCKFISH_HARD_TIMEOUT_BUFFER_MS);
+    var timeMs = opts.timeMs || REPERTOIRE_GUARD.localTimeMs;   // opts.timeMs: a shorter search (the Duolingo points use 0.25 s)
+    var timer = setTimeout(function() { finish(null); }, timeMs + STOCKFISH_HARD_TIMEOUT_BUFFER_MS);
     worker.onmessage = function(ev) {
       var line = typeof ev.data === 'string' ? ev.data : '';
       if (line.indexOf('info') === 0) latest = parseUciScoreLine(line) || latest;
@@ -5203,7 +5295,7 @@ function runGuardLocalEval(fen, opts) {
     };
     worker.onerror = function() { finish(null); };
     worker.postMessage('uci'); worker.postMessage('isready'); worker.postMessage('position fen ' + fen);
-    worker.postMessage('go depth ' + (opts.depth || REPERTOIRE_GUARD.localDepth) + ' movetime ' + REPERTOIRE_GUARD.localTimeMs +
+    worker.postMessage('go depth ' + (opts.depth || REPERTOIRE_GUARD.localDepth) + ' movetime ' + timeMs +
       (opts.searchMove ? ' searchmoves ' + opts.searchMove : ''));  // searchmoves must come last
   });
 }
@@ -8790,7 +8882,7 @@ function trainGuardedAdd(t, move, fenBefore, keyBefore, pathBefore, isChange) {
     return train !== t || t.lineId !== lineId || !currentUser || currentUser.uid !== uid || game.fen() !== fenAfter;
   }
   function keep(info) {
-    duoOnPlayerMove(move);  // #3760: the guard kept the move; a rejected one never scores
+    duoOnPlayerMove(move, fenBefore);  // #3760: the guard kept the move; a rejected one never scores
     hideRepertoireNotice();
     recordRepertoireMove(keyBefore, move, Object.assign({ src: 'train' }, info)); noteRepertoireMoveLocally(keyBefore, move.san);
     // #1145: the guard already measured this move: reuse its loss instead
@@ -8895,7 +8987,7 @@ function trainOnUserMove(from, to) {
   }
   recordRepertoireMove(keyBefore, move, { src: 'train' });
   noteRepertoireMoveLocally(keyBefore, move.san);
-  duoOnPlayerMove(move);  // #3760: scored only once the move is kept (the guarded path scores in keep())
+  duoOnPlayerMove(move, fenBefore);  // #3760: scored only once the move is kept (the guarded path scores in keep())
   if (change) {
     // #1145 round 2: a deliberate switch to an older stored favorite is an
     // eligible first attempt like any other correct move, so it is scored
