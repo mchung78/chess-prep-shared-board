@@ -317,7 +317,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "a757d18 \u00b7 2026-12-21 04:56 UTC";
+var BOARD_BUILD = "c498af4 \u00b7 2026-12-21 05:21 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4518,6 +4518,12 @@ function duoResetRun() {
   duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
   duoRenderHud();
 }
+// Points start from 0 for each run (Michael, 2026-12-20): a new training line (Next line included), training starting or stopping, and
+// Reset. Outside training the points still count the player's captures while the widget is up.
+function duoResetPoints() {
+  duoPoints = 0;
+  duoRenderHud();
+}
 // Each new training line gives the clock its full time again (only while training; idle stays idle).
 function duoRestartClock() {
   if (!duoIsTraining()) return;
@@ -7796,6 +7802,7 @@ function startTraining() {
   var saved = { baseFen: baseFen, history: game.history(), viewPly: viewPly };
   game = new Chess(normalizeFen(baseFen));
   for (var i = 0; i < viewPly; i++) game.move(saved.history[i]);
+  duoResetPoints();   // a training session starts from 0 points
   train = {
     color: friendlyColorForOrientation(flipped),
     saved: saved,
@@ -7839,6 +7846,7 @@ function stopTraining(message, uidOverride) {
   var t = train;
   if (!t) return;
   train = null;
+  duoResetPoints();
   trainHideNextStep();
   clearTimeout(t.hintTimer);
   clearTimeout(t.opponentTimer);
@@ -8016,6 +8024,7 @@ function trainEndLine(message) {
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
 function trainNextLine(t) {
   duoRestartClock();  // the Duolingo clock starts over with each line
+  duoResetPoints();   // ... and so do the points
 
   while (game.history().length > t.rootPly) game.undo();
   t.gapPending = false;
@@ -8333,8 +8342,10 @@ function sparStep(t) {
 }
 
 function sparOnUserMove(t, from, to) {
-  try { game.move({ from: from, to: to, promotion: 'q' }); }
+  var fenBefore = game.fen(), move;
+  try { move = game.move({ from: from, to: to, promotion: 'q' }); }
   catch (error) { return false; }
+  if (move) duoOnPlayerMove(move, fenBefore);   // the points count the player's material in a spar game too (Michael, 2026-12-20)
   hideRepertoireNotice();
   viewPly = game.history().length;
   render();
@@ -8856,6 +8867,7 @@ function trainShowNextStep(t) {
 function trainNextStepResume(t) {
   if (train !== t) return;
   duoRestartClock();  // Keep re-training / pulling more cards starts a fresh run of lines
+  duoResetPoints();
   trainHideNextStep();
   t.busy = false;
   viewPly = game.history().length;
