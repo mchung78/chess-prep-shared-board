@@ -319,7 +319,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "9d40466 \u00b7 2026-12-21 22:34 UTC";
+var BOARD_BUILD = "9fa1004 \u00b7 2026-12-21 22:35 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4206,9 +4206,9 @@ var DUO_CLOCK_MS = 20 * 60 * 1000;          // one simple 20-minute clock
 var DUO_PIECE_CP = { p: 100, n: 300, b: 300, r: 500, q: 900 };
 var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224, 130, 0.65)' };
 var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
-var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = Theme3)
-var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 Theme3 (hybrid pieces)
-var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'Theme3'];
+var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = AgentChess)
+var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces)
+var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
@@ -4380,7 +4380,7 @@ function duoBuildPieces() {
 }
 var DUO_PIECE_SVG = duoBuildPieces();
 
-// Theme3 (name is provisional, Michael 2026-12-20): a hybrid of the Lichess and Duolingo piece styles.
+// AgentChess (renamed from Theme3, Michael 2026-12-21, #3906): a hybrid of the Lichess and Duolingo piece styles.
 // Hybrid pieces: Lichess-style Staunton silhouettes and interior lines (bands,
 // the bishop's cross and slit, the knight's mane, ball-tipped queen points, the
 // king's tall cross) with a Duolingo-style soft finish: a cylinder gradient, a
@@ -5170,8 +5170,8 @@ var USER_SETTINGS = [
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
   { key: 'agentResigns', label: 'Agent-chess may resign', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train, spar games: when agent-chess is hopelessly behind for three moves in a row it resigns. Turn this off to always play on until checkmate or a draw.' },
-  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 2, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'Theme3'],
-    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. Theme3 uses the same screen with pieces that blend the Lichess and Duolingo styles. Lichess is the default look.' }
+  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 2, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess'],
+    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Lichess is the default look.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
