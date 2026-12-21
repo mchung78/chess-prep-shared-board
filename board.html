@@ -317,7 +317,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3760-points-engine \u00b7 b27c240 \u00b7 2026-12-21 04:28 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-3760-points-engine \u00b7 ab5bbea \u00b7 2026-12-21 04:31 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4251,32 +4251,6 @@ function duoExchangeGainCp(fenBefore, move) {
   } catch (e) { return base; }
 }
 
-// Points for a played move, judged against the engine (a local Stockfish search of about a quarter of a second):
-//   +1 for a decent move (centipawn loss within the player's weak-move threshold),
-//   +1 more per 100 cp of material it wins, but only for a decent move (a capture that throws the game away earns nothing),
-//   +3 for checkmate.
-// loss: centipawns lost against the engine's best move (mover's view), or null when the engine could not answer;
-// then only the material points score, as before. info: { loss, thresholdCp, gainCp, checkmate }.
-function duoScoreMove(info) {
-  var out = { points: 0, decent: false, capture: 0, mate: 0 };
-  if (!info) return out;
-  var haveLoss = typeof info.loss === 'number' && isFinite(info.loss);
-  out.decent = haveLoss && info.loss <= info.thresholdCp;
-  var materialPts = Math.floor((info.gainCp || 0) / 100);
-  if (out.decent) out.points += 1;
-  if (materialPts > 0 && (out.decent || !haveLoss)) { out.capture = materialPts; out.points += materialPts; }
-  if (info.checkmate) { out.mate = 3; out.points += 3; }
-  return out;
-}
-
-function duoScoreText(score) {
-  var bits = [];
-  if (score.decent) bits.push('a good move');
-  if (score.capture) bits.push('a capture');
-  if (score.mate) bits.push('checkmate');
-  var what = bits.length ? bits.join(' and ') : 'a good one';
-  return '+' + score.points + (score.points === 1 ? ' point' : ' points') + '! ' + what.charAt(0).toUpperCase() + what.slice(1) + '.';
-}
 
 function duoPointsText(n) { return n + (n === 1 ? ' POINT' : ' POINTS'); }
 
@@ -4528,7 +4502,6 @@ function pieceSvg(piece) {
 }
 
 /* TASK_3760_DUO_UI_START */
-var duoRunId = 0;
 var duoPoints = 0, duoRemainingMs = 0, duoLastTickAt = 0, duoTimer = null, duoWasTraining = false;
 function duoIsTraining() { return typeof train !== 'undefined' && !!train; }
 function duoEl(id) { return document.getElementById(id); }
@@ -4542,7 +4515,6 @@ function duoSay(text) {
   if (bubble && duoThemeOn && text) bubble.textContent = text;
 }
 function duoResetRun() {
-  duoRunId++;   // judgements still in flight belong to the previous run and score nothing
   duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
   duoRenderHud();
 }
@@ -4583,39 +4555,16 @@ function duoUpdateBanner() {
   banner.hidden = false;
   duoSay(end.say);
 }
-// The engine's verdict on a move: centipawns lost against the best move after about 0.25 s of local Stockfish, or null.
-var DUO_EVAL_MS = 250;
-function duoEvaluateMoveLoss(fenBefore, move) {
-  if (!fenBefore || !move || !move.from || !move.to) return Promise.resolve(null);
-  var uci = move.from + move.to + (move.promotion || '');
-  return Promise.all([
-    runGuardLocalEval(fenBefore, { timeMs: DUO_EVAL_MS }),
-    runGuardLocalEval(fenBefore, { timeMs: DUO_EVAL_MS, searchMove: uci })
-  ]).then(function(r) {
-    var best = r[0], played = r[1];
-    if (!best) return null;
-    if (guardPvMatchesMove(best.move, move)) return 0;   // the engine's own choice loses nothing (no second, noisier score)
-    if (!played) return null;
-    return Math.max(0, repertoireGuardLoss(best, played, move.color));
-  }, function() { return null; });
-}
-var duoEvalChain = Promise.resolve();   // one judgement at a time, in move order
+// Points for the player's move (Michael, 2026-12-20): the net material it wins once the exchange on its square is played out
+// (duoExchangeGainCp), +1 per 100 cp. No engine is involved.
 function duoOnPlayerMove(move, fenBefore) {
   if (!duoThemeOn) return;
-  var run = duoRunId;
-  var checkmate = !!move && /#$/.test(move.san || '');
-  duoEvalChain = duoEvalChain.then(function() {
-    if (run !== duoRunId || !duoThemeOn) return;
-    return duoEvaluateMoveLoss(fenBefore, move).then(function(loss) {
-      if (run !== duoRunId || !duoThemeOn) return;   // a new run (theme switch, Reset) started meanwhile: nothing scores
-      var score = duoScoreMove({ loss: loss, thresholdCp: REPERTOIRE_GUARD.weakMoveCp, gainCp: duoExchangeGainCp(fenBefore, move), checkmate: checkmate });
-      if (score.points > 0) {
-        duoPoints += score.points;
-        duoRenderHud();
-        duoSay(duoScoreText(score));
-      }
-    });
-  }).catch(function() { /* scoring never breaks play */ });
+  var pts = Math.floor(duoExchangeGainCp(fenBefore, move) / 100);
+  if (pts > 0) {
+    duoPoints += pts;
+    duoRenderHud();
+    duoSay('+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.');
+  }
 }
 function duoSetTheme(id) {
   id = id === 1 || id === 2 ? id : 0;
@@ -5399,8 +5348,7 @@ function runGuardLocalEval(fen, opts) {
       if (settled) return; settled = true; clearTimeout(timer);
       guardStockfishWorkers.delete(worker); try { worker.terminate(); } catch (e) {} resolve(value);
     }
-    var timeMs = opts.timeMs || REPERTOIRE_GUARD.localTimeMs;   // opts.timeMs: a shorter search (the Duolingo points use 0.25 s)
-    var timer = setTimeout(function() { finish(null); }, timeMs + STOCKFISH_HARD_TIMEOUT_BUFFER_MS);
+    var timer = setTimeout(function() { finish(null); }, REPERTOIRE_GUARD.localTimeMs + STOCKFISH_HARD_TIMEOUT_BUFFER_MS);
     worker.onmessage = function(ev) {
       var line = typeof ev.data === 'string' ? ev.data : '';
       if (line.indexOf('info') === 0) latest = parseUciScoreLine(line) || latest;
@@ -5413,7 +5361,7 @@ function runGuardLocalEval(fen, opts) {
     };
     worker.onerror = function() { finish(null); };
     worker.postMessage('uci'); worker.postMessage('isready'); worker.postMessage('position fen ' + fen);
-    worker.postMessage('go depth ' + (opts.depth || REPERTOIRE_GUARD.localDepth) + ' movetime ' + timeMs +
+    worker.postMessage('go depth ' + (opts.depth || REPERTOIRE_GUARD.localDepth) + ' movetime ' + REPERTOIRE_GUARD.localTimeMs +
       (opts.searchMove ? ' searchmoves ' + opts.searchMove : ''));  // searchmoves must come last
   });
 }
