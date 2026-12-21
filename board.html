@@ -317,7 +317,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "31e9c1c \u00b7 2026-12-21 04:41 UTC";
+var BOARD_BUILD = "a744f2d \u00b7 2026-12-21 04:48 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5611,8 +5611,18 @@ function eloAfterGame(state, engineElo, score, now) {
 }
 
 // The engine level for the next game: the player's rating, kept inside the range the engine can play.
-function eloEngineLevel(state) {
-  var r = eloResolveState(state).rating;
+// The hybrid rating (Michael, 2026-12-20): the agent-chess rating nudged towards the opening (move-quality) rating, weighted mostly
+// towards agent-chess play and never further than hybridCap from it. Only an opening rating with measured moves counts.
+var HYBRID_CONFIG = { openingWeight: 0.2, hybridCap: 200 };
+function eloHybridRating(state, openingState) {
+  var agent = eloResolveState(state).rating;
+  var o = openingState && typeof openingState === 'object' ? openingState : null;
+  if (!o || !(o.moves > 0) || typeof o.rating !== 'number' || !isFinite(o.rating)) return agent;
+  var shift = HYBRID_CONFIG.openingWeight * (o.rating - agent);
+  return agent + Math.max(-HYBRID_CONFIG.hybridCap, Math.min(HYBRID_CONFIG.hybridCap, shift));
+}
+function eloEngineLevel(state, openingState) {
+  var r = eloHybridRating(state, openingState);
   return Math.round(Math.max(ELO_CONFIG.min, Math.min(ELO_CONFIG.max, r)));
 }
 
@@ -8101,7 +8111,7 @@ function sparEloSave() {
 // The level the next game is played at.
 function sparEloNextLevel() {
   var st = sparEloLoad();
-  return st.mode === 'fixed' ? Math.round(st.fixed) : eloEngineLevel(st.state);
+  return st.mode === 'fixed' ? Math.round(st.fixed) : eloEngineLevel(st.state, sparOpeningRating());
 }
 // This device's search speed, measured once per page load the first time a game starts (a few hundred milliseconds); null until then.
 var sparNpsMeasured = null;
@@ -8115,9 +8125,14 @@ function sparNpsGet(measure) {
 function sparEloLevelNow(measure) {
   return sparEloPlayLevel(sparEloNextLevel(), sparNpsGet(measure), sparEloLoad().timeCapMs);
 }
+// The signed-in player's opening rating, once a training session has loaded it and measured at least one move; null otherwise.
+function sparOpeningRating() {
+  try { return currentUser && moveRatingUid && moveRatingUid === currentUser.uid && moveRating && moveRating.moves > 0 ? moveRating : null; } catch (e) { return null; }
+}
 function sparEloRecordText(st) {
   var rec = eloWindowRecord(st.state), n = st.state.games.length;
-  return 'Your rating ' + Math.round(st.state.rating) + ' \u00b1 ' + Math.round(st.state.rd) + (n ? ' \u00b7 last ' + n + ': ' + rec.w + 'W ' + rec.d + 'D ' + rec.l + 'L' : ' \u00b7 no games yet');
+  var hybrid = Math.round(eloHybridRating(st.state, sparOpeningRating()));   // one rating is shown: the hybrid (Michael, 2026-12-20)
+  return 'Your rating ' + hybrid + ' \u00b1 ' + Math.round(st.state.rd) + (n ? ' \u00b7 last ' + n + ': ' + rec.w + 'W ' + rec.d + 'D ' + rec.l + 'L' : ' \u00b7 no games yet');
 }
 function sparEloShow(playingLevel) {
   var st = sparEloLoad();
