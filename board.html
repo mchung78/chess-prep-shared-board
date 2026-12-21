@@ -92,11 +92,15 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
   as the board column (contain:size keeps its content from stretching the
   row), so the move list fills the space beside the board and scrolls.
 */
-#boardLayout { --gap:24px; --side-min:240px; --board-col:clamp(352px, calc(100% - 2 * var(--side-min) - 2 * var(--gap)), clamp(596px, 36vw, 1100px));
+#boardLayout { --gap:24px; --side-min:240px; --board-col-max:clamp(596px, 36vw, 1100px); --board-col:clamp(352px, calc(100% - 2 * var(--side-min) - 2 * var(--gap)), var(--board-col-max));
   display:grid; align-items:start; column-gap:var(--gap); row-gap:16px;
   grid-template-columns:minmax(var(--side-min), 1fr) var(--board-col) minmax(var(--side-min), 1fr);
   grid-template-areas:"left board right"; }
 #boardPanel { grid-area:board; min-width:0; }
+#boardResizeHandle { position:absolute; width:16px; height:16px; padding:0; border:0; background:none; cursor:nwse-resize; touch-action:none; opacity:.45; color:inherit; line-height:0; }
+#boardResizeHandle:hover, #boardResizeHandle:focus-visible, #boardResizeHandle.dragging { opacity:1; }
+#boardResizeHandle svg { width:16px; height:16px; display:block; }
+@media (max-width: 699px) { #boardResizeHandle { display:none; } }
 /* #3760: Duolingo board theme. Hidden unless the boardTheme setting is on; original art, no Duolingo assets. */
 #duoHeader { box-sizing:border-box; width:100%; margin:0; font-family:system-ui, "Segoe UI", sans-serif; }
 #duoHeader[hidden] { display:none; }
@@ -159,8 +163,9 @@ body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, 
 <div id="duoBanner" role="alert" hidden><span id="duoBannerBadge" aria-hidden="true"></span><span id="duoBannerText"></span><button id="duoContinueBtn" type="button">CONTINUE</button></div>
 <div id="boardRow" style="display:flex; width:max-content; margin:0 auto;">
 <div id="ranks" style="display:flex; flex-direction:column; margin-right:4px;"></div>
-<div>
+<div style="position:relative;">
 <div id="board" style="display:grid; border:0.5px solid var(--border-strong, #666); position:relative;"></div>
+<button id="boardResizeHandle" type="button" role="slider" aria-label="Board size" aria-orientation="horizontal" aria-valuemin="32" aria-valuemax="400" title="Drag to resize the board; double-click to fit the window. Arrow keys also work."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 4 L4 14 M14 8 L8 14 M14 12 L12 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
 <div id="files" style="display:flex; margin-top:2px;"></div>
 <div id="boardButtons" style="display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap; justify-content:center; width:0; min-width:100%;">
 <button id="resetBtn">Reset</button>
@@ -312,7 +317,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "2d4f24c \u00b7 2026-12-21 04:24 UTC";
+var BOARD_BUILD = "5dc5d62 \u00b7 2026-12-21 04:25 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -361,9 +366,20 @@ var authStatusEl = document.getElementById('authStatus');
 // The board column grows with the window above about 1650px wide (36vw, at most 1100px), so large monitors get a larger board;
 // the column width, not this cap, is what normally limits the squares ((1100 - 20) / 8 = 135).
 var MAX_SQUARE_SIZE = 136;
-function calculateSquareSize(containerWidth, availableHeight) {
-  var widthLimited = (containerWidth - 20) / 8; // rank labels and their margin
-  return Math.max(24, Math.min(MAX_SQUARE_SIZE, Math.floor(widthLimited), Math.floor(availableHeight / 8)));
+// preferred: the square size the user dragged to (null/0 = fit the window). It can be smaller than the automatic size
+// or larger (the column grows to hold it), but never more than the column and the window height allow.
+function calculateSquareSize(containerWidth, availableHeight, preferred) {
+  var widthLimited = Math.floor((containerWidth - 20) / 8); // rank labels and their margin
+  var heightLimited = Math.floor(availableHeight / 8);
+  if (preferred > 0) return Math.max(24, Math.min(Math.round(preferred), widthLimited, heightLimited));
+  return Math.max(24, Math.min(MAX_SQUARE_SIZE, widthLimited, heightLimited));
+}
+// Dragging the bottom-right corner: the board is centred in its column, so its right edge moves half as far as the
+// column grows (width change = 2 * dx), while the bottom edge follows dy directly; the average keeps the corner near the pointer.
+var BOARD_SQUARE_MIN = 32, BOARD_SQUARE_MAX = 400;
+function squareFromDrag(startSquare, dx, dy) {
+  var boardDelta = (2 * dx + dy) / 2;
+  return Math.max(BOARD_SQUARE_MIN, Math.min(BOARD_SQUARE_MAX, Math.round(startSquare + boardDelta / 8)));
 }
 /* TASK_467_BOARD_RESIZE_END */
 
@@ -380,8 +396,29 @@ function calculateSquareSize(containerWidth, availableHeight) {
   Changes to that content (the stats line appearing, wrapping) resize
   #boardPanel, which the ResizeObserver below already watches.
 */
+var boardUserSquare = null;   // the size the user dragged to, saved per browser (not per account: it depends on the monitor)
+var BOARD_SIZE_KEY = 'chessPrep.boardSquare';
+function loadBoardUserSquare() {
+  try {
+    var v = parseInt(localStorage.getItem(BOARD_SIZE_KEY), 10);
+    boardUserSquare = v >= BOARD_SQUARE_MIN && v <= BOARD_SQUARE_MAX ? v : null;
+  } catch (e) { boardUserSquare = null; }
+}
+function saveBoardUserSquare() {
+  try {
+    if (boardUserSquare) localStorage.setItem(BOARD_SIZE_KEY, String(boardUserSquare));
+    else localStorage.removeItem(BOARD_SIZE_KEY);
+  } catch (e) { /* storage blocked: the size lasts for this page only */ }
+}
+loadBoardUserSquare();
 function resizeBoard() {
   if (!boardPanelEl || !boardEl) return;
+  var layoutForSize = document.getElementById('boardLayout');
+  // A chosen size lets the column grow to hold it (up to what the window allows); otherwise the automatic limit applies.
+  if (layoutForSize) {
+    if (boardUserSquare) layoutForSize.style.setProperty('--board-col-max', (8 * boardUserSquare + 20) + 'px');
+    else layoutForSize.style.removeProperty('--board-col-max');
+  }
   var boardRect = boardEl.getBoundingClientRect();
   var below = boardPanelEl.getBoundingClientRect().bottom - boardRect.bottom;
   var layoutEl = document.getElementById('boardLayout');
@@ -390,8 +427,54 @@ function resizeBoard() {
   var tracks = parseFloat(getComputedStyle(boardEl).gridTemplateRows) * 8;
   var frame = tracks > 0 ? boardRect.height - tracks : 0;
   var availableHeight = window.innerHeight - boardRect.top - Math.ceil(below + frame);
-  var squareSize = calculateSquareSize(boardPanelEl.clientWidth, availableHeight);
+  var squareSize = calculateSquareSize(boardPanelEl.clientWidth, availableHeight, boardUserSquare);
   document.documentElement.style.setProperty('--square-size', squareSize + 'px');
+  placeBoardResizeHandle();
+}
+var boardResizeHandleEl = document.getElementById('boardResizeHandle');
+function currentSquareSize() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--square-size')) || 64; }
+// The grip sits just outside the board's bottom-right corner.
+function placeBoardResizeHandle() {
+  if (!boardResizeHandleEl || !boardEl) return;
+  boardResizeHandleEl.style.left = (boardEl.offsetLeft + boardEl.offsetWidth + 2) + 'px';
+  boardResizeHandleEl.style.top = (boardEl.offsetTop + boardEl.offsetHeight + 2) + 'px';
+  boardResizeHandleEl.setAttribute('aria-valuenow', String(Math.round(currentSquareSize())));
+}
+if (boardResizeHandleEl) {
+  var boardDrag = null;
+  boardResizeHandleEl.addEventListener('pointerdown', function(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    boardDrag = { x: e.clientX, y: e.clientY, square: currentSquareSize() };
+    boardResizeHandleEl.classList.add('dragging');
+    if (boardResizeHandleEl.setPointerCapture) boardResizeHandleEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  boardResizeHandleEl.addEventListener('pointermove', function(e) {
+    if (!boardDrag) return;
+    boardUserSquare = squareFromDrag(boardDrag.square, e.clientX - boardDrag.x, e.clientY - boardDrag.y);
+    resizeBoard();
+  });
+  var endBoardDrag = function() {
+    if (!boardDrag) return;
+    boardDrag = null;
+    boardResizeHandleEl.classList.remove('dragging');
+    if (boardUserSquare) boardUserSquare = Math.round(currentSquareSize());   // keep what actually fits
+    saveBoardUserSquare();
+    resizeBoard();
+  };
+  boardResizeHandleEl.addEventListener('pointerup', endBoardDrag);
+  boardResizeHandleEl.addEventListener('pointercancel', endBoardDrag);
+  boardResizeHandleEl.addEventListener('dblclick', function() { boardUserSquare = null; saveBoardUserSquare(); resizeBoard(); });
+  boardResizeHandleEl.addEventListener('keydown', function(e) {
+    var step = e.shiftKey ? 16 : 4;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') boardUserSquare = Math.min(BOARD_SQUARE_MAX, Math.round(currentSquareSize()) + step);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') boardUserSquare = Math.max(BOARD_SQUARE_MIN, Math.round(currentSquareSize()) - step);
+    else if (e.key === 'Home' || e.key === 'Escape') boardUserSquare = null;
+    else return;
+    e.preventDefault();
+    saveBoardUserSquare();
+    resizeBoard();
+  });
 }
 
 /*
