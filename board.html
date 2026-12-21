@@ -114,7 +114,10 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoBubble::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
 body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px #e9edf0, 0 7px 0 3px #e9edf0; }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
-body.duoTheme #ranks, body.duoTheme #files { display:none; }  /* Duolingo's board has no coordinates */
+/* The coordinates stay (they were never hidden: the inline display:flex beats a plain rule). The frame is a box-shadow that
+   reaches 3px to the sides and 10px below the board, so the labels are moved clear of it instead of sitting under it (the file letters by a visual offset, which costs no layout height). */
+body.duoTheme #ranks { margin-right:9px !important; }
+body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, so the layout height (and the board size in a short window) matches the default theme */
 #duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#d7ffb8; color:#58a700; box-shadow:0 -2px 0 rgba(0,0,0,.04); }
 #duoBanner[hidden] { display:none; }
 #duoBanner.duoLoss { background:#ffdfe0; color:#ea2b2b; }
@@ -309,7 +312,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "e27014b \u00b7 2026-12-21 04:02 UTC";
+var BOARD_BUILD = "2d4f24c \u00b7 2026-12-21 04:24 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
