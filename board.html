@@ -317,7 +317,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "a744f2d \u00b7 2026-12-21 04:48 UTC";
+var BOARD_BUILD = "a757d18 \u00b7 2026-12-21 04:56 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5147,6 +5147,8 @@ var USER_SETTINGS = [
     hint: 'Train: a sound alternative to a favorite becomes your newest favorite instead of counting as a mistake. Turn it on while you expand your repertoire and off for ordinary drilling. Turning it off keeps what you saved.' },
   { key: 'highlightBestMove', label: 'Highlight the best move (experimental)', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
+  { key: 'agentResigns', label: 'Agent-chess may resign', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
+    hint: 'Train, spar games: when agent-chess is hopelessly behind for three moves in a row it resigns. Turn this off to always play on until checkmate or a draw.' },
   { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 2, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'Theme3'],
     hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. Theme3 uses the same screen with pieces that blend the Lichess and Duolingo styles. Lichess is the default look.' }
 ];
@@ -5857,7 +5859,7 @@ var settingsStatusEl = document.getElementById('settingsStatus');
 var settingsResetAllBtnEl = document.getElementById('settingsResetAllBtn');
 var settingsRowsBuilt = false;
 // Which tab each row lives on (a row id is its group name, or the key of a lone setting).
-var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', boardTheme: 'account' };
+var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', agentResigns: 'training', boardTheme: 'account' };
 var settingsCloseBtnEl = document.getElementById('settingsCloseBtn');
 
 // Pushes resolved values into the engine/guard variables that the code
@@ -5874,6 +5876,7 @@ function applyUserSettings(values) {
   trainMaxDue = values.maxDue;
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
+  sparAgentResigns = values.agentResigns !== 0;
   duoSetTheme(values.boardTheme);
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
@@ -6445,6 +6448,7 @@ function renderRepertoireStats() {
 */
 var trainAllowChange;  // #830b: populated by applyUserSettings; falsy (off) before a user's settings load
 var trainHighlightBest = true;  // highlightBestMove setting (experimental, on by default)
+var sparAgentResigns = true;    // agentResigns setting (Michael, 2026-12-20): off = agent-chess plays on until mate or a draw
 var trainMaxDue;  // populated by applyUserSettings; the default is applied before a user's settings load
 var trainCapReady;  // true once the settings read has answered (value or failure); trainApplyDueCap waits for it
 
@@ -8386,7 +8390,7 @@ async function sparOpponentMove(t, lineId) {
     // playing on instead of waiting to be mated. The move it just found is not played.
     var rcfg = SPAR_CONFIG.resign;
     sp.behind = r.log.engine.chosen_score <= rcfg.cp ? (sp.behind || 0) + 1 : 0;
-    if (sp.behind >= rcfg.moves) {
+    if (sparAgentResigns && sp.behind >= rcfg.moves) {
       sp.resignedBy = 'engine';
       sparMarkResignedKing(game, sp.engineColor);
       return sparFinish(t, 'loss');
