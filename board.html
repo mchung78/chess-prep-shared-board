@@ -309,7 +309,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "f13e150 \u00b7 2026-12-21 03:38 UTC";
+var BOARD_BUILD = "e27014b \u00b7 2026-12-21 04:02 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5673,7 +5673,7 @@ async function runEval(fen) {
 }
 
 function scheduleEval(fen) {
-  if (!analysisMode || evalDebounceFen === fen) return;
+  if (!analysisMode || !analysisEvalAllowed() || evalDebounceFen === fen) return;
   clearTimeout(evalDebounceTimer);
   evalDebounceFen = fen;
   evalDebounceTimer = setTimeout(function() { runEval(fen); }, ENGINE_DEBOUNCE_MS);
@@ -6731,7 +6731,7 @@ var secondaryTimer = null;
 function renderSecondary(displayGame) {
   renderMoveList();
   renderNavControls();
-  if (analysisMode && !train) scheduleEval(displayGame.fen());  // TASK_614: evaluate the VIEWED position, except during a drill
+  if (analysisMode && (!train || trainPostGame())) scheduleEval(displayGame.fen());  // TASK_614: evaluate the VIEWED position, except during a drill (a finished spar game can be analysed)
 }
 function renderSecondaryDeferred() {
   if (secondaryTimer !== null) return;
@@ -7434,11 +7434,28 @@ function renderMissedPanel() {
   });
 }
 
+// After a spar game has ended and the board is waiting on "Next line", the finished game can be analysed: the Analysis mode
+// checkbox is available again and the viewed position is evaluated. The next line (or Stop) turns it off again.
+// Analysis never evaluates a live drill or game; a finished spar game waiting on Next line may be analysed.
+function analysisEvalAllowed() { return !train || trainPostGame(); }
+function trainPostGame() { return !!(train && train.spar && train.spar.ended && train.spar.waiting); }
+function syncAnalysisAvailability() {
+  if (!analysisModeCheckbox) return;
+  var post = trainPostGame();
+  analysisModeCheckbox.disabled = !!train && !post;
+  if (post) {
+    if (analysisMode) scheduleEval(buildViewGame().fen());
+  } else if (train) {
+    cancelEval();
+    if (evalBadgeEl) evalBadgeEl.style.display = 'none';
+  }
+}
 function updateTrainUI() {
   var on = !!train;
   renderTrainButtonLabel();
   trainBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  ['resetBtn', 'undoBtn', 'flipBtn', 'analysisModeCheckbox'].forEach(function(id) { document.getElementById(id).disabled = on; });
+  ['resetBtn', 'undoBtn', 'flipBtn'].forEach(function(id) { document.getElementById(id).disabled = on; });
+  syncAnalysisAvailability();
   if (fenInput) fenInput.disabled = on;
   renderMissedPanel();  // #675: entries enable/disable with training
   renderGames();  // #684: so do the Games panel's rows
@@ -8642,6 +8659,7 @@ function sparSyncNext() {
   var el = document.getElementById('sparNextBtn');
   if (!el) return;
   el.style.display = (train && train.spar && train.spar.ended && train.spar.waiting) ? '' : 'none';
+  syncAnalysisAvailability();   // the finished game can be analysed while Next line is the only way on
 }
 function sparNextLine() {
   var t = train;
