@@ -317,7 +317,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "5dc5d62 \u00b7 2026-12-21 04:25 UTC";
+var BOARD_BUILD = "31e9c1c \u00b7 2026-12-21 04:41 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4210,13 +4210,47 @@ var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'Theme3'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
-function duoMovePoints(move) {
+function duoMoveGainCp(move) {
   if (!move) return 0;
   var gain = 0;
   if (move.captured && DUO_PIECE_CP[move.captured]) gain += DUO_PIECE_CP[move.captured];
   if (move.promotion && DUO_PIECE_CP[move.promotion]) gain += DUO_PIECE_CP[move.promotion] - DUO_PIECE_CP.p;
-  return Math.floor(gain / 100);
+  return gain;
 }
+function duoMovePoints(move) { return Math.floor(duoMoveGainCp(move) / 100); }
+
+// Material imbalance (Michael, 2026-12-20): a capture scores the net material the exchange on its square leaves you with, not the
+// piece taken: take a pawn with a queen that is recaptured and you are 8 points down, so it scores 0; equal trades score 0. This is a
+// static exchange: both sides keep capturing on the square with their cheapest piece for as long as it pays (a side may stop), using
+// chess.js legal moves so pins count. Never negative (a bad exchange earns nothing, it is not charged). Needs the global Chess.
+var DUO_EXCHANGE_CP = { p: 100, n: 300, b: 300, r: 500, q: 900, k: 20000 };
+function duoExchangeGainCp(fenBefore, move) {
+  var base = duoMoveGainCp(move);
+  if (!fenBefore || !move || !move.from || !move.to) return base;
+  try {
+    var g = new Chess(fenBefore);
+    var played = g.move({ from: move.from, to: move.to, promotion: move.promotion });
+    if (!played) return base;
+    var gains = [base], onSquare = DUO_EXCHANGE_CP[move.promotion || played.piece] || 0, d = 0;
+    while (d < 30) {
+      var best = null, replies = g.moves({ verbose: true });
+      for (var i = 0; i < replies.length; i++) {
+        var r = replies[i];
+        if (r.to !== move.to || !r.captured) continue;
+        if (r.promotion && r.promotion !== 'q') continue;   // a capturing pawn on the last rank promotes to a queen: the other promotions are never better
+        if (!best || DUO_EXCHANGE_CP[r.piece] < DUO_EXCHANGE_CP[best.piece]) best = r;
+      }
+      if (!best) break;
+      d++;
+      gains[d] = onSquare - gains[d - 1] + (best.promotion ? DUO_EXCHANGE_CP[best.promotion] - DUO_EXCHANGE_CP.p : 0);   // a promoting recapture also gains the promotion
+      onSquare = DUO_EXCHANGE_CP[best.promotion || best.piece] || 0;
+      g.move({ from: best.from, to: best.to, promotion: best.promotion });
+    }
+    while (d > 0) { gains[d - 1] = -Math.max(-gains[d - 1], gains[d]); d--; }
+    return Math.max(0, gains[0]);
+  } catch (e) { return base; }
+}
+
 
 function duoPointsText(n) { return n + (n === 1 ? ' POINT' : ' POINTS'); }
 
@@ -4521,9 +4555,11 @@ function duoUpdateBanner() {
   banner.hidden = false;
   duoSay(end.say);
 }
-function duoOnPlayerMove(move) {
+// Points for the player's move (Michael, 2026-12-20): the net material it wins once the exchange on its square is played out
+// (duoExchangeGainCp), +1 per 100 cp. No engine is involved.
+function duoOnPlayerMove(move, fenBefore) {
   if (!duoThemeOn) return;
-  var pts = duoMovePoints(move);
+  var pts = Math.floor(duoExchangeGainCp(fenBefore, move) / 100);
   if (pts > 0) {
     duoPoints += pts;
     duoRenderHud();
@@ -4730,7 +4766,7 @@ function attemptMove(from, to) {
   var keyBefore = samePositionKey(game);  // TASK_629 (e.p.-normalized)
   var fenBefore = game.fen();
   var move = game.move({ from: from, to: to, promotion: 'q' });
-  if (move) duoOnPlayerMove(move);
+  if (move) duoOnPlayerMove(move, fenBefore);
   // A notice about an earlier move (weak, or unchecked) is gone once another move is made;
   // a rejected weak move stays rejected unless Keep anyway was clicked while it was shown.
   hideRepertoireNotice();
@@ -8930,7 +8966,7 @@ function trainGuardedAdd(t, move, fenBefore, keyBefore, pathBefore, isChange) {
     return train !== t || t.lineId !== lineId || !currentUser || currentUser.uid !== uid || game.fen() !== fenAfter;
   }
   function keep(info) {
-    duoOnPlayerMove(move);  // #3760: the guard kept the move; a rejected one never scores
+    duoOnPlayerMove(move, fenBefore);  // #3760: the guard kept the move; a rejected one never scores
     hideRepertoireNotice();
     recordRepertoireMove(keyBefore, move, Object.assign({ src: 'train' }, info)); noteRepertoireMoveLocally(keyBefore, move.san);
     // #1145: the guard already measured this move: reuse its loss instead
@@ -9035,7 +9071,7 @@ function trainOnUserMove(from, to) {
   }
   recordRepertoireMove(keyBefore, move, { src: 'train' });
   noteRepertoireMoveLocally(keyBefore, move.san);
-  duoOnPlayerMove(move);  // #3760: scored only once the move is kept (the guarded path scores in keep())
+  duoOnPlayerMove(move, fenBefore);  // #3760: scored only once the move is kept (the guarded path scores in keep())
   if (change) {
     // #1145 round 2: a deliberate switch to an older stored favorite is an
     // eligible first attempt like any other correct move, so it is scored
