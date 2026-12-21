@@ -115,6 +115,8 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoCoach { display:flex; align-items:center; gap:12px; }
 #duoRobot { flex:0 0 64px; width:64px; height:64px; }
 #duoBubble { position:relative; flex:1 1 auto; padding:12px 16px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; min-height:1.4em; }
+#duoBubble .duoLink { display:inline; padding:0; margin:0; border:0; background:none; font:inherit; font-weight:700; color:#1cb0f6; text-decoration:underline; cursor:pointer; }
+#duoBubble .duoLink:hover, #duoBubble .duoLink:focus-visible { color:#1899d6; }
 #duoBubble::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
 body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px #e9edf0, 0 7px 0 3px #e9edf0; }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
@@ -317,7 +319,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3760-points-engine \u00b7 ab5bbea \u00b7 2026-12-21 04:31 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-next-line-link \u00b7 f7c30d9 \u00b7 2026-12-21 09:19 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4514,8 +4516,27 @@ function duoSay(text) {
   var bubble = duoEl('duoBubble');
   if (bubble && duoThemeOn && text) bubble.textContent = text;
 }
+// Bubble text with one clickable word inside it (#3878): "<before>" + a blue link "<label>" + "<after>". The next duoSay replaces it.
+function duoSayLink(before, label, after, onClick) {
+  var bubble = duoEl('duoBubble');
+  if (!bubble || !duoThemeOn) return null;
+  bubble.textContent = '';
+  bubble.appendChild(document.createTextNode(before));
+  var link = document.createElement('button');
+  link.type = 'button'; link.className = 'duoLink'; link.id = 'duoBubbleLink'; link.textContent = label;
+  link.onclick = onClick;
+  bubble.appendChild(link);
+  bubble.appendChild(document.createTextNode(after));
+  return link;
+}
 function duoResetRun() {
   duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
+  duoRenderHud();
+}
+// Points start from 0 for each run (Michael, 2026-12-20): a new training line (Next line included), training starting or stopping, and
+// Reset. Outside training the points still count the player's captures while the widget is up.
+function duoResetPoints() {
+  duoPoints = 0;
   duoRenderHud();
 }
 // Each new training line gives the clock its full time again (only while training; idle stays idle).
@@ -5147,6 +5168,8 @@ var USER_SETTINGS = [
     hint: 'Train: a sound alternative to a favorite becomes your newest favorite instead of counting as a mistake. Turn it on while you expand your repertoire and off for ordinary drilling. Turning it off keeps what you saved.' },
   { key: 'highlightBestMove', label: 'Highlight the best move (experimental)', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
+  { key: 'agentResigns', label: 'Agent-chess may resign', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
+    hint: 'Train, spar games: when agent-chess is hopelessly behind for three moves in a row it resigns. Turn this off to always play on until checkmate or a draw.' },
   { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 2, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'Theme3'],
     hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. Theme3 uses the same screen with pieces that blend the Lichess and Duolingo styles. Lichess is the default look.' }
 ];
@@ -5611,8 +5634,18 @@ function eloAfterGame(state, engineElo, score, now) {
 }
 
 // The engine level for the next game: the player's rating, kept inside the range the engine can play.
-function eloEngineLevel(state) {
-  var r = eloResolveState(state).rating;
+// The hybrid rating (Michael, 2026-12-20): the agent-chess rating nudged towards the opening (move-quality) rating, weighted mostly
+// towards agent-chess play and never further than hybridCap from it. Only an opening rating with measured moves counts.
+var HYBRID_CONFIG = { openingWeight: 0.2, hybridCap: 200 };
+function eloHybridRating(state, openingState) {
+  var agent = eloResolveState(state).rating;
+  var o = openingState && typeof openingState === 'object' ? openingState : null;
+  if (!o || !(o.moves > 0) || typeof o.rating !== 'number' || !isFinite(o.rating)) return agent;
+  var shift = HYBRID_CONFIG.openingWeight * (o.rating - agent);
+  return agent + Math.max(-HYBRID_CONFIG.hybridCap, Math.min(HYBRID_CONFIG.hybridCap, shift));
+}
+function eloEngineLevel(state, openingState) {
+  var r = eloHybridRating(state, openingState);
   return Math.round(Math.max(ELO_CONFIG.min, Math.min(ELO_CONFIG.max, r)));
 }
 
@@ -5847,7 +5880,7 @@ var settingsStatusEl = document.getElementById('settingsStatus');
 var settingsResetAllBtnEl = document.getElementById('settingsResetAllBtn');
 var settingsRowsBuilt = false;
 // Which tab each row lives on (a row id is its group name, or the key of a lone setting).
-var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', boardTheme: 'account' };
+var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', agentResigns: 'training', boardTheme: 'account' };
 var settingsCloseBtnEl = document.getElementById('settingsCloseBtn');
 
 // Pushes resolved values into the engine/guard variables that the code
@@ -5864,6 +5897,7 @@ function applyUserSettings(values) {
   trainMaxDue = values.maxDue;
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
+  sparAgentResigns = values.agentResigns !== 0;
   duoSetTheme(values.boardTheme);
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
@@ -6435,6 +6469,7 @@ function renderRepertoireStats() {
 */
 var trainAllowChange;  // #830b: populated by applyUserSettings; falsy (off) before a user's settings load
 var trainHighlightBest = true;  // highlightBestMove setting (experimental, on by default)
+var sparAgentResigns = true;    // agentResigns setting (Michael, 2026-12-20): off = agent-chess plays on until mate or a draw
 var trainMaxDue;  // populated by applyUserSettings; the default is applied before a user's settings load
 var trainCapReady;  // true once the settings read has answered (value or failure); trainApplyDueCap waits for it
 
@@ -7782,6 +7817,7 @@ function startTraining() {
   var saved = { baseFen: baseFen, history: game.history(), viewPly: viewPly };
   game = new Chess(normalizeFen(baseFen));
   for (var i = 0; i < viewPly; i++) game.move(saved.history[i]);
+  duoResetPoints();   // a training session starts from 0 points
   train = {
     color: friendlyColorForOrientation(flipped),
     saved: saved,
@@ -7825,6 +7861,7 @@ function stopTraining(message, uidOverride) {
   var t = train;
   if (!t) return;
   train = null;
+  duoResetPoints();
   trainHideNextStep();
   clearTimeout(t.hintTimer);
   clearTimeout(t.opponentTimer);
@@ -8002,6 +8039,7 @@ function trainEndLine(message) {
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
 function trainNextLine(t) {
   duoRestartClock();  // the Duolingo clock starts over with each line
+  duoResetPoints();   // ... and so do the points
 
   while (game.history().length > t.rootPly) game.undo();
   t.gapPending = false;
@@ -8101,7 +8139,7 @@ function sparEloSave() {
 // The level the next game is played at.
 function sparEloNextLevel() {
   var st = sparEloLoad();
-  return st.mode === 'fixed' ? Math.round(st.fixed) : eloEngineLevel(st.state);
+  return st.mode === 'fixed' ? Math.round(st.fixed) : eloEngineLevel(st.state, sparOpeningRating());
 }
 // This device's search speed, measured once per page load the first time a game starts (a few hundred milliseconds); null until then.
 var sparNpsMeasured = null;
@@ -8115,9 +8153,14 @@ function sparNpsGet(measure) {
 function sparEloLevelNow(measure) {
   return sparEloPlayLevel(sparEloNextLevel(), sparNpsGet(measure), sparEloLoad().timeCapMs);
 }
+// The signed-in player's opening rating, once a training session has loaded it and measured at least one move; null otherwise.
+function sparOpeningRating() {
+  try { return currentUser && moveRatingUid && moveRatingUid === currentUser.uid && moveRating && moveRating.moves > 0 ? moveRating : null; } catch (e) { return null; }
+}
 function sparEloRecordText(st) {
   var rec = eloWindowRecord(st.state), n = st.state.games.length;
-  return 'Your rating ' + Math.round(st.state.rating) + ' \u00b1 ' + Math.round(st.state.rd) + (n ? ' \u00b7 last ' + n + ': ' + rec.w + 'W ' + rec.d + 'D ' + rec.l + 'L' : ' \u00b7 no games yet');
+  var hybrid = Math.round(eloHybridRating(st.state, sparOpeningRating()));   // one rating is shown: the hybrid (Michael, 2026-12-20)
+  return 'Your rating ' + hybrid + ' \u00b1 ' + Math.round(st.state.rd) + (n ? ' \u00b7 last ' + n + ': ' + rec.w + 'W ' + rec.d + 'D ' + rec.l + 'L' : ' \u00b7 no games yet');
 }
 function sparEloShow(playingLevel) {
   var st = sparEloLoad();
@@ -8314,8 +8357,10 @@ function sparStep(t) {
 }
 
 function sparOnUserMove(t, from, to) {
-  try { game.move({ from: from, to: to, promotion: 'q' }); }
+  var fenBefore = game.fen(), move;
+  try { move = game.move({ from: from, to: to, promotion: 'q' }); }
   catch (error) { return false; }
+  if (move) duoOnPlayerMove(move, fenBefore);   // the points count the player's material in a spar game too (Michael, 2026-12-20)
   hideRepertoireNotice();
   viewPly = game.history().length;
   render();
@@ -8371,7 +8416,7 @@ async function sparOpponentMove(t, lineId) {
     // playing on instead of waiting to be mated. The move it just found is not played.
     var rcfg = SPAR_CONFIG.resign;
     sp.behind = r.log.engine.chosen_score <= rcfg.cp ? (sp.behind || 0) + 1 : 0;
-    if (sp.behind >= rcfg.moves) {
+    if (sparAgentResigns && sp.behind >= rcfg.moves) {
       sp.resignedBy = 'engine';
       sparMarkResignedKing(game, sp.engineColor);
       return sparFinish(t, 'loss');
@@ -8768,7 +8813,10 @@ function sparFinish(t, result) {
   sparRatingAfterGame(uploaded, finishStatus);
   if (usable) sparLabelGame(sp, uploaded);
   t.busy = true;
-  setTrainMessage((sp.resignedBy === 'player' ? 'Spar over: you resigned; agent-chess wins.' : sp.resignedBy === 'engine' ? 'Spar over: agent-chess resigns; you win.' : sparResultText(result, sp.engineColor, t)) + ' Press Next line to continue.');
+  var overText = sp.resignedBy === 'player' ? 'Spar over: you resigned; agent-chess wins.' : sp.resignedBy === 'engine' ? 'Spar over: agent-chess resigns; you win.' : sparResultText(result, sp.engineColor, t);
+  setTrainMessage(overText + ' Press Next line to continue.');
+  // Theme 3 (#3878): in the speech bubble "Next line" is a blue link that does what the Next line button does.
+  duoSayLink(overText + ' Press ', 'Next line', ' to continue.', function() { sparNextLine(); });
   // Michael, 2026-11-15: the board waits here (no automatic next line) so the finished game can be looked at, copied or discussed.
   sp.waiting = true;
   sparSyncNext();
@@ -8837,6 +8885,7 @@ function trainShowNextStep(t) {
 function trainNextStepResume(t) {
   if (train !== t) return;
   duoRestartClock();  // Keep re-training / pulling more cards starts a fresh run of lines
+  duoResetPoints();
   trainHideNextStep();
   t.busy = false;
   viewPly = game.history().length;
