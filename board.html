@@ -115,6 +115,8 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoCoach { display:flex; align-items:center; gap:12px; }
 #duoRobot { flex:0 0 64px; width:64px; height:64px; }
 #duoBubble { position:relative; flex:1 1 auto; padding:12px 16px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; min-height:1.4em; }
+#duoBubble .duoLink { display:inline; padding:0; margin:0; border:0; background:none; font:inherit; font-weight:700; color:#1cb0f6; text-decoration:underline; cursor:pointer; }
+#duoBubble .duoLink:hover, #duoBubble .duoLink:focus-visible { color:#1899d6; }
 #duoBubble::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
 body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px #e9edf0, 0 7px 0 3px #e9edf0; }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
@@ -317,7 +319,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "c498af4 \u00b7 2026-12-21 05:21 UTC";
+var BOARD_BUILD = "9d40466 \u00b7 2026-12-21 22:34 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4514,6 +4516,19 @@ function duoSay(text) {
   var bubble = duoEl('duoBubble');
   if (bubble && duoThemeOn && text) bubble.textContent = text;
 }
+// Bubble text with one clickable word inside it (#3878): "<before>" + a blue link "<label>" + "<after>". The next duoSay replaces it.
+function duoSayLink(before, label, after, onClick) {
+  var bubble = duoEl('duoBubble');
+  if (!bubble || !duoThemeOn) return null;
+  bubble.textContent = '';
+  bubble.appendChild(document.createTextNode(before));
+  var link = document.createElement('button');
+  link.type = 'button'; link.className = 'duoLink'; link.id = 'duoBubbleLink'; link.textContent = label;
+  link.onclick = onClick;
+  bubble.appendChild(link);
+  bubble.appendChild(document.createTextNode(after));
+  return link;
+}
 function duoResetRun() {
   duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
   duoRenderHud();
@@ -7860,6 +7875,7 @@ function stopTraining(message, uidOverride) {
   selected = null;
   trainPanel.style.display = '';
   trainMessageEl.textContent = message || 'Training stopped.';
+  duoSay(message || 'Training stopped.');   // also replaces a "Next line" link left in the bubble after a spar game (#3878)
   trainStatsEl.textContent = 'Session: ' + trainStatsLine(t.stats);
   lastTrainMissed = t.stats.missed;  // #675: kept after Stop, jumpable now
   if (typeof duoTick === 'function') duoTick();  // the clock goes idle at once, not at the next tick
@@ -8798,7 +8814,10 @@ function sparFinish(t, result) {
   sparRatingAfterGame(uploaded, finishStatus);
   if (usable) sparLabelGame(sp, uploaded);
   t.busy = true;
-  setTrainMessage((sp.resignedBy === 'player' ? 'Spar over: you resigned; agent-chess wins.' : sp.resignedBy === 'engine' ? 'Spar over: agent-chess resigns; you win.' : sparResultText(result, sp.engineColor, t)) + ' Press Next line to continue.');
+  var overText = sp.resignedBy === 'player' ? 'Spar over: you resigned; agent-chess wins.' : sp.resignedBy === 'engine' ? 'Spar over: agent-chess resigns; you win.' : sparResultText(result, sp.engineColor, t);
+  setTrainMessage(overText + ' Press Next line to continue.');
+  // Theme 3 (#3878): in the speech bubble "Next line" is a blue link that does what the Next line button does.
+  duoSayLink(overText + ' Press ', 'Next line', ' to continue.', function() { sparNextLine(); });
   // Michael, 2026-11-15: the board waits here (no automatic next line) so the finished game can be looked at, copied or discussed.
   sp.waiting = true;
   sparSyncNext();
