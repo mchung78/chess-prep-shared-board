@@ -309,7 +309,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "2c66c9a \u00b7 2026-12-21 03:16 UTC";
+var BOARD_BUILD = "f13e150 \u00b7 2026-12-21 03:38 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -459,6 +459,7 @@ try {
   succeeds or comes back permission-denied.
 */
 var currentUser = null;
+var authGeneration = 0;
 function updateAuthUI() {
   if (!authBtnEl || !authStatusEl) return;
   if (currentUser) {
@@ -478,6 +479,7 @@ function updateAuthUI() {
 function handleBoardAuthChange(user) {
   var prevUid = currentUser && currentUser.uid;
   currentUser = user;
+  authGeneration++;  // #3761: every sign-in or sign-out starts a new generation; async completions from an older one are ignored
   if (!user && train) stopTraining('Signed out, so training stopped.', prevUid);  // #648
   updateAuthUI();
   if (typeof refreshTestUserRow === 'function') refreshTestUserRow();  // #3761
@@ -563,9 +565,73 @@ if (firebaseReady) {
   updateAuthUI();
 }
 var listenerHealthy = false;
+/*
+  A private board: an enrolled test user (#3761) cannot write the shared board (only authorized writers can), so
+  their moves stay on their own screen: nothing is published, remote updates do not replace their position, and the
+  status says so instead of showing a write error. A write that succeeds proves an authorized writer, who is never
+  switched to a private board, even if that account also enrolled as a test user. The mode and the proof belong to one
+  sign-in (boardModeUid): a different account starts clean, and a write that finishes after an account switch proves nothing.
+*/
+var privateBoard = false;
+var writerProofUid = null;   // the uid whose shared-board write succeeded
+var boardModeUid = null;     // the uid the two values above belong to
+// An account that wrote the shared board successfully is remembered in this browser, so that after a reload an
+// authorized writer who also enrolled is recognised before the enrolment read makes the board private.
+var WRITER_PROOF_KEY = 'chessPrep.sharedWriter.';
+function readWriterProof(uid) {
+  try { return uid && localStorage.getItem(WRITER_PROOF_KEY + uid) === '1' ? uid : null; } catch (e) { return null; }
+}
+function saveWriterProof(uid) {
+  try { localStorage.setItem(WRITER_PROOF_KEY + uid, '1'); } catch (e) { /* private mode: the proof lasts for this page only */ }
+}
+// The newest shared-board snapshot the listener has seen, kept while the board is private (it is not applied then).
+var lastSharedValue = null;
+function noteSharedSnapshot(value) { lastSharedValue = value; }
+// Leaving private mode drops the private line and goes back to the shared board's own position, so nothing played
+// privately can be carried into a shared write (the rules decide who may write, not which mode made the moves).
+function leavePrivateBoard() {
+  if (!privateBoard) return;
+  if (firebaseReady) {
+    // A validated copy of the shared position, or a clean start board when there is none or it will not decode;
+    // either way the private line is gone before the publish gate opens.
+    var pos = { game: new Chess(), baseFen: STANDARD_FEN };
+    if (lastSharedValue) {
+      try { pos = decodeSharedState(lastSharedValue); } catch (e) { pos = { game: new Chess(), baseFen: STANDARD_FEN }; }
+    }
+    if (train) {   // training is private too: what Stop puts back is the shared position, not the private line
+      train.saved.baseFen = pos.baseFen;
+      train.saved.history = pos.game.history();
+      train.saved.viewPly = train.saved.history.length;
+    } else {
+      game = pos.game;
+      baseFen = pos.baseFen;
+      selected = null;
+      viewPly = game.history().length;
+    }
+  }
+  privateBoard = false;
+  if (firebaseReady) {
+    if (!train) render();
+    setSyncStatus(listenerHealthy ? 'synced' : 'connecting');
+  }
+}
+function boardModeFor(uid) {
+  if (uid === boardModeUid) return;
+  boardModeUid = uid;
+  writerProofUid = readWriterProof(uid);
+  leavePrivateBoard();
+}
+function isProvenWriter() { return !!currentUser && writerProofUid === currentUser.uid; }
+function setPrivateBoard(on) {
+  on = !!on && !isProvenWriter();
+  if (on === privateBoard) return;
+  if (!on) { leavePrivateBoard(); return; }
+  privateBoard = true;
+  setSyncStatus('private', 'your moves stay on this screen');
+}
 function setSyncStatus(state, detail) {
   if (!syncStatusEl) return;
-  var labels = { local: 'local only', connecting: 'connecting', synced: 'synced', error: 'sync error' };
+  var labels = { local: 'local only', connecting: 'connecting', synced: 'synced', error: 'sync error', private: 'private board' };
   syncStatusEl.textContent = '(' + labels[state] + (detail ? ': ' + detail : '') + ')';
 }
 setSyncStatus(firebaseReady ? 'connecting' : 'local', firebaseReady ? '' : 'not configured');
@@ -3784,7 +3850,10 @@ function historyOpening(entry, maxPlies) {
 /* TASK_651_HISTORY_END */
 
 function pushSharedState() {
+  var writeUid = currentUser ? currentUser.uid : null;  // #3761: the sign-in this write belongs to
+  var writeGeneration = authGeneration;
   if (train) return;  // #648: training is private - nothing reaches the shared board
+  if (privateBoard) return;  // #3761: a test user's board is private
   if (!firebaseReady || !boardRef) return;
   var payload;
   try {
@@ -3813,10 +3882,20 @@ function pushSharedState() {
     }
     write = boardRootRef.update(updates);
   }
+  // #3761: a completion (success or failure) acts only for the sign-in that started the write, and a failure
+  // never replaces the status of a board that has turned private meanwhile.
+  var sameSignIn = function() { return writeGeneration === authGeneration && (currentUser ? currentUser.uid === writeUid : writeUid === null); };
   write.then(function() {
-    if (listenerHealthy) setSyncStatus('synced');
+    if (!sameSignIn()) return;
+    if (writeUid) {
+      writerProofUid = writeUid;
+      saveWriterProof(writeUid);
+      if (privateBoard) setPrivateBoard(false);
+    }
+    if (listenerHealthy && !privateBoard) setSyncStatus('synced');
     pruneExpiredHistory();  // TASK_651: this write proves we're an authorized writer
   }).catch(function(err) {
+    if (!sameSignIn() || privateBoard) return;
     var isPermissionDenied = err && (err.code === 'PERMISSION_DENIED' || /permission_denied/i.test(err.message || ''));
     if (isPermissionDenied) {
       setSyncStatus('error', currentUser ? 'not authorized to write' : 'sign in required to write');
@@ -3836,6 +3915,7 @@ function isSameSharedLine(data) {
 }
 
 function applyRemoteState(data) {
+  if (privateBoard) return false;  // #3761: the shared position must not replace a test user's own
   if (train) { train.pendingRemote = data; return; }  // #648: held until training stops
   try {
     var decoded = decodeSharedState(data);
@@ -3872,6 +3952,7 @@ if (firebaseReady) {
     var value = snapshot.val();
     sharedLine = (value && typeof value.baseFen === 'string' && typeof value.movesSan === 'string')
       ? { baseFen: value.baseFen, movesSan: value.movesSan } : null;  // TASK_651: what a replace archives
+    noteSharedSnapshot(value);  // #3761: kept for leaving a private board
     if (value !== null) applyRemoteState(value);
   }, function() {
     listenerHealthy = false;
@@ -3893,6 +3974,7 @@ var historyPruned = false;
 
 function pruneExpiredHistory() {
   if (historyPruned || !currentUser || !boardRootRef) return;
+  if (privateBoard) return;  // #3761: a private board never touches the shared history
   var ids = expiredHistoryIds(historyEntries, Date.now() + serverTimeOffset, HISTORY_RETENTION_DAYS);
   if (!ids.length) return;
   // Once per page load once it works; each delete stands alone, so a refused
@@ -4433,19 +4515,27 @@ var testUserStateEl = document.getElementById('settingsTestUserState');
 var testUserBtnEl = document.getElementById('settingsTestUserBtn');
 var testUserBusy = false;
 
+// The Enrolled line says what the board really does (an authorized writer who enrolled still writes the shared board).
+function testUserEnrolledText(justNow) {
+  return 'Enrolled: your settings, repertoire and training ' + (justNow ? 'now ' : '') + 'save to this account. ' +
+    (privateBoard ? 'Your board is private.' : 'You can still write the shared board.');
+}
 function setTestUserState(text) { if (testUserStateEl) testUserStateEl.textContent = text; }
 
 // Shows the row for a Gmail sign-in and says whether it is already enrolled (reading its own enrolment is allowed).
 function refreshTestUserRow() {
+  boardModeFor(currentUser ? currentUser.uid : null);  // #3761: a different account starts with a clean board mode
   if (!testUserRowEl) return;
-  if (!currentUser || !isGmailGoogleUser(currentUser)) { testUserRowEl.style.display = 'none'; return; }
+  if (!currentUser || !isGmailGoogleUser(currentUser)) { testUserRowEl.style.display = 'none'; setPrivateBoard(false); return; }
+  if (isProvenWriter()) { testUserRowEl.style.display = 'none'; setPrivateBoard(false); return; }  // an authorized writer does not need test-user access
   testUserRowEl.style.display = 'flex';
   var uid = currentUser.uid;
   setTestUserState('Checking...');
   testUserBtnEl.style.display = 'none';
   firebase.database().ref('testUsers/uids/' + uid).once('value').then(function(snap) {
     if (!currentUser || currentUser.uid !== uid) return;
-    if (snap.val() === true) { setTestUserState('Enrolled: your settings, repertoire and training save to this account.'); testUserBtnEl.style.display = 'none'; }
+    setPrivateBoard(snap.val() === true);  // an enrolled test user plays on a private board
+    if (snap.val() === true) { setTestUserState(testUserEnrolledText(false)); testUserBtnEl.style.display = 'none'; }
     else { setTestUserState('Not enrolled. Join if your settings do not save.'); testUserBtnEl.style.display = ''; }
   }).catch(function() { setTestUserState('Could not check (try again later).'); testUserBtnEl.style.display = 'none'; });
 }
@@ -4457,22 +4547,30 @@ function enrollTestUser() {
   testUserBtnEl.disabled = true;
   var uid = currentUser.uid;
   var db = firebase.database();
+  var generation = authGeneration;
+  var here = function() { return generation === authGeneration && !!currentUser && currentUser.uid === uid; };  // the account that clicked Join is still signed in
+  var say = function(text) { if (here()) setTestUserState(text); };
   function attempt(triesLeft) {
     return Promise.all([db.ref('testUsers/today').once('value'), db.ref('testUsers/activeDays').once('value')]).then(function(r) {
+      if (!here()) return false;  // another account is signed in now: write nothing for this one
       var plan = testUserEnrollmentPlan({ today: r[0].val(), activeDays: r[1].val() }, uid, Date.now() + serverTimeOffset);
-      if (plan.full) { setTestUserState(testUserFullText(plan)); return false; }
+      if (plan.full) { say(testUserFullText(plan)); return false; }
       return db.ref().update(plan.update).then(function() {
-        setTestUserState('Enrolled: your settings, repertoire and training now save to this account.');
-        testUserBtnEl.style.display = 'none';
+        if (here()) {
+          setPrivateBoard(true);
+          setTestUserState(testUserEnrolledText(true));
+          testUserBtnEl.style.display = 'none';
+        }
         return true;
       }, function() {
+        if (!here()) return false;
         if (triesLeft > 0) return attempt(triesLeft - 1);  // someone else enrolled first: read the new counters once more
-        setTestUserState('Could not enroll (places may be full, or test access is switched off). Try again later.');
+        say('Could not enroll (places may be full, or test access is switched off). Try again later.');
         return false;
       });
     });
   }
-  return attempt(1).catch(function() { setTestUserState('Could not enroll (network?). Try again.'); return false; }).then(function(ok) {
+  return attempt(1).catch(function() { say('Could not enroll (network?). Try again.'); return false; }).then(function(ok) {
     testUserBusy = false;
     testUserBtnEl.disabled = false;
     return ok;
