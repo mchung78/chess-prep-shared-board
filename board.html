@@ -265,6 +265,10 @@ Analysis mode
 </div></div>
 </div>
 <div role="tabpanel" id="settingsPane-account" data-pane="account" aria-labelledby="settingsTab-account" class="settingsPane">
+<div id="settingsTestUser" data-row="testUser" style="display:none; align-items:center; gap:2px 8px; margin:0 0 10px; flex-wrap:wrap;" title="A verified Gmail sign-in can join as a test user (a few places a day) so its settings, repertoire and training save to this account. Only needed if saving does not work for you.">
+<div style="flex:1 1 130px; font-size:13px;">Test-user access<span id="settingsTestUserState" style="display:block; font-size:11px; color:var(--text-secondary, #aaa);"></span></div>
+<div style="display:flex; align-items:center; gap:8px; flex:0 0 auto;"><button id="settingsTestUserBtn" type="button" style="display:none;">Join as test user</button></div>
+</div>
 <div id="settingsLichess" data-row="lichess" title="Train drills the opening mistakes from your recent games. A change here applies at once; Close does not save it." style="display:none; align-items:center; gap:2px 8px; margin:0 0 10px; flex-wrap:wrap;">
 <div style="flex:1 1 130px; font-size:13px;">Lichess account<span id="settingsLichessState" style="display:block; font-size:11px; color:var(--text-secondary, #aaa);"></span></div>
 <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto;">
@@ -304,7 +308,7 @@ Analysis mode
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "5ad2af5 \u00b7 2026-12-20 22:43 UTC";
+var BOARD_BUILD = "9119142 \u00b7 2026-12-21 01:07 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -472,6 +476,7 @@ function handleBoardAuthChange(user) {
   currentUser = user;
   if (!user && train) stopTraining('Signed out, so training stopped.', prevUid);  // #648
   updateAuthUI();
+  if (typeof refreshTestUserRow === 'function') refreshTestUserRow();  // #3761
   attachRepertoire(user);  // TASK_629
   attachGameMistakes(user);  // #668: per-uid Lichess link + sync cursor
   attachSettings(user);  // TASK_709: per-uid settings, defaults when signed out
@@ -4363,6 +4368,98 @@ function duoSetTheme(id) {
 if (duoEl('duoContinueBtn')) duoEl('duoContinueBtn').onclick = function() { duoEl('duoBanner').hidden = true; };  // stays dismissed until the position changes
 /* TASK_3760_DUO_UI_END */
 
+/* TASK_3761_ENROLL_START */
+/*
+  #3761: a verified *@gmail.com Google sign-in can enrol itself as a test user (infra/rules.json,
+  docs/tasks/TASK_3761_gmail_test_users.md). Pure parts here; the Account-tab row and the Firebase calls follow.
+  The day is the UTC day; the daily cap is 2 plus 1 for every earlier day that had an enrolment (the
+  rules enforce it; the client only builds the update the rules expect and explains a refusal).
+*/
+var TEST_USER_DAY_MS = 86400000;
+var TEST_USER_BASE_CAP = 2;
+
+function isGmailGoogleUser(user) {
+  if (!user || user.emailVerified !== true || typeof user.email !== 'string') return false;
+  var google = (user.providerData || []).some(function(p) { return p && p.providerId === 'google.com'; });
+  return google && /^[^@]+@gmail\.com$/i.test(user.email);
+}
+
+// counters: { today: { day, n } | null, activeDays: number | null } as read from the database.
+// -> { update, day, n, cap, full }; `update` is the multi-path write the rules accept.
+function testUserEnrollmentPlan(counters, uid, serverNowMs) {
+  var day = Math.floor(serverNowMs / TEST_USER_DAY_MS);
+  var today = counters && counters.today;
+  var stored = counters && typeof counters.activeDays === 'number' ? counters.activeDays : 0;
+  var sameDay = !!today && today.day === day;
+  var rollover = today && !sameDay ? 1 : 0;
+  var n = (sameDay ? today.n : 0) + 1;
+  var update = {};
+  update['testUsers/uids/' + uid] = true;
+  update['testUsers/today'] = { day: day, n: n };
+  update['testUsers/activeDays'] = stored + rollover;
+  var cap = TEST_USER_BASE_CAP + stored;
+  return { update: update, day: day, n: n, cap: cap, full: n > cap };
+}
+
+function testUserFullText(plan) {
+  return 'Today\'s ' + plan.cap + ' test-user places are taken. Places reset at 00:00 UTC, and the number grows by one for every day someone joins.';
+}
+/* TASK_3761_ENROLL_END */
+
+/* TASK_3761_ENROLL_UI_START */
+var testUserRowEl = document.getElementById('settingsTestUser');
+var testUserStateEl = document.getElementById('settingsTestUserState');
+var testUserBtnEl = document.getElementById('settingsTestUserBtn');
+var testUserBusy = false;
+
+function setTestUserState(text) { if (testUserStateEl) testUserStateEl.textContent = text; }
+
+// Shows the row for a Gmail sign-in and says whether it is already enrolled (reading its own enrolment is allowed).
+function refreshTestUserRow() {
+  if (!testUserRowEl) return;
+  if (!currentUser || !isGmailGoogleUser(currentUser)) { testUserRowEl.style.display = 'none'; return; }
+  testUserRowEl.style.display = 'flex';
+  var uid = currentUser.uid;
+  setTestUserState('Checking...');
+  testUserBtnEl.style.display = 'none';
+  firebase.database().ref('testUsers/uids/' + uid).once('value').then(function(snap) {
+    if (!currentUser || currentUser.uid !== uid) return;
+    if (snap.val() === true) { setTestUserState('Enrolled: your settings, repertoire and training save to this account.'); testUserBtnEl.style.display = 'none'; }
+    else { setTestUserState('Not enrolled. Join if your settings do not save.'); testUserBtnEl.style.display = ''; }
+  }).catch(function() { setTestUserState('Could not check (try again later).'); testUserBtnEl.style.display = 'none'; });
+}
+
+// Reads the two counters, builds the update, writes it; one retry with fresh counters if a racing enrolment beat us.
+function enrollTestUser() {
+  if (testUserBusy || !currentUser || !isGmailGoogleUser(currentUser)) return Promise.resolve(false);
+  testUserBusy = true;
+  testUserBtnEl.disabled = true;
+  var uid = currentUser.uid;
+  var db = firebase.database();
+  function attempt(triesLeft) {
+    return Promise.all([db.ref('testUsers/today').once('value'), db.ref('testUsers/activeDays').once('value')]).then(function(r) {
+      var plan = testUserEnrollmentPlan({ today: r[0].val(), activeDays: r[1].val() }, uid, Date.now() + serverTimeOffset);
+      if (plan.full) { setTestUserState(testUserFullText(plan)); return false; }
+      return db.ref().update(plan.update).then(function() {
+        setTestUserState('Enrolled: your settings, repertoire and training now save to this account.');
+        testUserBtnEl.style.display = 'none';
+        return true;
+      }, function() {
+        if (triesLeft > 0) return attempt(triesLeft - 1);  // someone else enrolled first: read the new counters once more
+        setTestUserState('Could not enroll (places may be full, or test access is switched off). Try again later.');
+        return false;
+      });
+    });
+  }
+  return attempt(1).catch(function() { setTestUserState('Could not enroll (network?). Try again.'); return false; }).then(function(ok) {
+    testUserBusy = false;
+    testUserBtnEl.disabled = false;
+    return ok;
+  });
+}
+if (testUserBtnEl) testUserBtnEl.onclick = function() { enrollTestUser(); };
+/* TASK_3761_ENROLL_UI_END */
+
 function squareId(file, rank) {
   return String.fromCharCode(97 + file) + rank;
 }
@@ -5809,6 +5906,7 @@ if (settingsBtnEl && settingsDialogEl) {
     settingsOpenGen = (settingsOpenGen || 0) + 1;
     setSettingsStatus(settingsLoaded ? '' : SETTINGS_UNAVAILABLE_TEXT, !settingsLoaded);
     renderSettings();
+    refreshTestUserRow();  // #3761
     settingsShowTab('analysis');
     var memStatus = document.getElementById('sparMemStatus');
     if (memStatus) memStatus.textContent = '';
