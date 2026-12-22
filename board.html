@@ -341,7 +341,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "e8c544e \u00b7 2026-12-22 05:41 UTC";
+var BOARD_BUILD = "053d990 \u00b7 2026-12-22 06:32 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4848,7 +4848,8 @@ function coachTipText() {
 }
 function duoPaint() {
   var bubble = duoEl('duoBubble');
-  if (!bubble || !coachOn()) return;
+  if (!bubble) return;
+  if (!coachOn()) { bubble.textContent = ''; return; }   // hidden: an old message and its link must not come back later (#4060)
   var tip = coachTipText(), verdict = duoIsTraining() && train.verdict || '';
   bubble.textContent = [duoBase === DUO_GREETING && (tip || verdict) ? '' : duoBase, verdict, tip].filter(Boolean).join(' ');
   duoEl('duoBubbleBox').style.visibility = bubble.textContent ? '' : 'hidden';   // nothing to say: no empty bubble, and nothing moves
