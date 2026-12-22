@@ -224,6 +224,11 @@ Analysis
 <span id="evalBadge" style="display:none; font-size:13px; font-weight:600; padding:2px 8px; border-radius:4px; background:var(--bg-secondary, #3a3a3c); border:1px solid #888;"></span>
 </div>
 </div>
+<div id="duoHeader" hidden>
+<div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
+<div id="duoTitle">Play Chess</div>
+<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubble" role="status"></div></div>
+</div>
 <div id="repertoireStats" class="panelCard" style="display:none; font-size:12px; color:var(--text-secondary, #aaa); white-space:pre-wrap;" title="Learned: answered cleanly on a review after its first day, with no miss since. Due: scheduled for review now. A learned move left overdue for 30 days (or its own interval, if longer) expires: it drops out of Learned and Due and goes back to being new; train it again to relearn it. 50/94 due: 94 are due, the cap defers all but 50 for 2 hours: lowest probability first, with positions from your own recent Lichess games ranked one level higher."></div>
 <details id="missedPanel" class="panelCard" style="display:none; font-size:13px;">
 <summary style="cursor:pointer; color:var(--text-secondary, #aaa);">Mistakes <span id="missedCount"></span></summary>
@@ -239,11 +244,6 @@ Analysis
 <p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);">Lines cleared from the shared board in the last 90 days. Click one to load it; the current game is kept here too.</p>
 <ol id="historyList" style="list-style:none; padding:0; margin:0; max-height:200px; overflow-y:auto;"></ol>
 </details>
-<div id="duoHeader" hidden>
-<div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
-<div id="duoTitle">Play Chess</div>
-<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubble" role="status"></div></div>
-</div>
 </div>
 </div>
 </div>
@@ -319,7 +319,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "b25d8d0 \u00b7 2026-12-21 22:56 UTC";
+var BOARD_BUILD = "7416fa7 \u00b7 2026-12-22 01:23 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
