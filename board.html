@@ -334,7 +334,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "1892b49 \u00b7 2026-12-22 02:12 UTC";
+var BOARD_BUILD = "9519adb \u00b7 2026-12-22 02:16 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -6269,6 +6269,16 @@ function closeSettingsDialog() {
   });
 }
 
+// #3983: the last board theme this browser showed, so a refresh draws it at once instead of the default theme first. The account's
+// setting still decides: it replaces this as soon as it loads. Signing out forgets it.
+var THEME_CACHE_KEY = 'chessPrepBoard.boardTheme';
+function cachedBoardTheme() {
+  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 ? id : 0; } catch (e) { return 0; }
+}
+function cacheBoardTheme(id) {
+  try { if (id) localStorage.setItem(THEME_CACHE_KEY, String(id)); else localStorage.removeItem(THEME_CACHE_KEY); } catch (e) { /* the next refresh starts with the default theme */ }
+}
+
 function attachSettings(user) {
   if (settingsRef) settingsRef.off();
   settingsRef = null;
@@ -6278,13 +6288,16 @@ function attachSettings(user) {
   settingsOpenGen = (settingsOpenGen || 0) + 1;
   if (settingsDialogEl && settingsDialogEl.open) settingsDialogEl.close();
   trainCapReady = false;
-  applyUserSettings(resolveUserSettings(null).values);  // signed out, or until the first read: the defaults
+  if (!user) cacheBoardTheme(0);
+  // Signed out, or until the first read: the defaults, but the theme this browser showed last (#3983).
+  applyUserSettings(Object.assign({}, resolveUserSettings(null).values, { boardTheme: cachedBoardTheme() }));
   if (user && firebaseReady) {
     settingsRef = firebase.database().ref('settings/' + user.uid);
     settingsRef.on('value', function(snapshot) {
       settingsResolved = resolveUserSettings(snapshot.val());
       settingsLoaded = true;
       trainCapReady = true;
+      cacheBoardTheme(settingsResolved.values.boardTheme);
       applyUserSettings(settingsResolved.values);
       updateSettingsUI();
     }, function(err) {
@@ -10048,5 +10061,6 @@ fenInput.addEventListener('keydown', function(ev) {
 });
 fenInput.addEventListener('blur', function() { fenPastePending = false; if (fenDirty) revertFenField(); });
 
+duoSetTheme(cachedBoardTheme());  // #3983: before the first paint
 render();
 </script>
