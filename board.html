@@ -111,7 +111,9 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoBar { display:flex; align-items:stretch; border:2px solid #e5e5e5; border-radius:999px; background:#fff; font-weight:800; font-size:15px; letter-spacing:.03em; overflow:hidden; }
 #duoPoints, #duoClock { flex:1 1 50%; padding:8px 14px; text-align:center; font-variant-numeric:tabular-nums; }
 #duoPoints { color:#58a700; border-right:2px solid #e5e5e5; }
-#duoPoints::before { content:"\25B2\00a0"; font-size:12px; }
+#duoPoints.duoAhead::before { content:"\25B2\00a0"; font-size:12px; }
+#duoPoints.duoBehind { color:#ea2b2b; }
+#duoPoints.duoBehind::before { content:"\25BC\00a0"; font-size:12px; }
 #duoClock { color:#8fa3ad; }
 #duoClock.duoLow { color:#ea2b2b; }
 #duoClock.duoIdle { opacity:.55; }
@@ -232,7 +234,7 @@ Analysis
 </div>
 </div>
 <div id="duoHeader" hidden>
-<div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
+<div id="duoBar"><span id="duoPoints" role="status">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
 <div id="duoTitle">Play Chess</div>
 <div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubbleBox"><div id="duoBubble" role="status"></div><button type="button" id="duoFeedbackBtn" title="Tell us what you think of this message.">Feedback</button></div></div>
 </div>
@@ -338,7 +340,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "85c996c \u00b7 2026-12-22 04:59 UTC";
+var BOARD_BUILD = "ee3d156 \u00b7 2026-12-22 05:12 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4241,6 +4243,13 @@ function duoMoveGainCp(move) {
   return gain;
 }
 function duoMovePoints(move) { return Math.floor(duoMoveGainCp(move) / 100); }
+// The points on the pill: the raw material on the board, `color`'s pieces minus the other side's (Michael, 2026-12-21: "it should always
+// show the relative raw material balance", at checkmate too). Pawn 1, knight and bishop 3, rook 5, queen 9.
+function duoMaterial(g, color) {
+  var sum = 0;
+  g.board().forEach(function(row) { row.forEach(function(p) { if (p && DUO_PIECE_CP[p.type]) sum += (p.color === color ? 1 : -1) * DUO_PIECE_CP[p.type] / 100; }); });
+  return sum;
+}
 
 // Material imbalance (Michael, 2026-12-20): a capture scores the net material the exchange on its square leaves you with, not the
 // piece taken: take a pawn with a queen that is recaptured and you are 8 points down, so it scores 0; equal trades score 0. This is a
@@ -4275,7 +4284,7 @@ function duoExchangeGainCp(fenBefore, move) {
 }
 
 
-function duoPointsText(n) { return n + (n === 1 ? ' POINT' : ' POINTS'); }
+function duoPointsText(n) { return Math.abs(n) + (Math.abs(n) === 1 ? ' POINT' : ' POINTS'); }   // the arrow says ahead or behind
 
 // mm:ss, rounding up so the clock shows 0:00 only when it has really run out.
 function duoClockText(ms) {
@@ -4536,7 +4545,11 @@ function duoIsTraining() { return typeof train !== 'undefined' && !!train; }
 function duoEl(id) { return document.getElementById(id); }
 function duoRenderHud() {
   var pts = duoEl('duoPoints'), clk = duoEl('duoClock');
-  if (pts) pts.textContent = duoPointsText(duoPoints);
+  if (pts) {
+    if (pts.textContent !== duoPointsText(duoPoints)) pts.textContent = duoPointsText(duoPoints);
+    pts.classList.toggle('duoAhead', duoPoints > 0); pts.classList.toggle('duoBehind', duoPoints < 0);
+    pts.title = duoPoints ? Math.abs(duoPoints) + (duoPoints > 0 ? ' ahead' : ' behind') + ' in material' : 'Material is even';
+  }
   if (clk) { clk.textContent = duoClockText(duoRemainingMs); clk.classList.toggle('duoLow', duoWasTraining && duoRemainingMs <= 60000); clk.classList.toggle('duoIdle', !duoWasTraining); }
 }
 // The bubble holds a message (duoBase: Train's prompt, a capture's praise, ...) and after it the coach tip for the position on the
@@ -4780,14 +4793,14 @@ function duoSayLink(before, label, after, onClick) {
   return link;
 }
 function duoResetRun() {
-  duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
+  duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
   duoRenderHud();
 }
-// Points start from 0 for each run (Michael, 2026-12-20): a new training line (Next line included), training starting or stopping, and
-// Reset. Outside training the points still count the player's captures while the widget is up.
-function duoResetPoints() {
-  duoPoints = 0;
-  duoRenderHud();
+// The points follow the position shown, seen from the player's side: Train's color, else the side at the bottom of the board.
+function duoUpdatePoints(displayGame) {
+  if (!duoThemeOn) return;
+  var points = duoMaterial(displayGame, duoIsTraining() ? train.color : friendlyColorForOrientation(flipped));
+  if (points !== duoPoints) { duoPoints = points; duoRenderHud(); }
 }
 // Each new training line gives the clock its full time again (only while training; idle stays idle).
 function duoRestartClock() {
@@ -4827,14 +4840,15 @@ function duoUpdateBanner() {
   banner.hidden = false;
   duoSay(end.say);
 }
-// Points for the player's move (Michael, 2026-12-20): the net material it wins once the exchange on its square is played out
-// (duoExchangeGainCp), +1 per 100 cp. No engine is involved.
+// Praise for a capture that wins material: what is left once the exchange on its square is played out (duoExchangeGainCp), less what the
+// opponent's last move won on that square (a capture or a promotion). So an even trade earns none, whoever started it. No engine is involved.
 function duoOnPlayerMove(move, fenBefore) {
   if (!duoThemeOn) return;
-  var pts = Math.floor(duoExchangeGainCp(fenBefore, move) / 100);
+  var past = game.history({ verbose: true }), at = past.length - 1;
+  while (at >= 0 && past[at].before !== fenBefore) at--;
+  var last = at > 0 ? past[at - 1] : null, taken = last && last.to === move.to ? duoMoveGainCp(last) : 0;
+  var pts = Math.floor((duoExchangeGainCp(fenBefore, move) - taken) / 100);
   if (pts > 0) {
-    duoPoints += pts;
-    duoRenderHud();
     duoPraise = '+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.';
     duoSay(duoPraise);
   }
@@ -7219,6 +7233,7 @@ function animateMoveOnBoard(move) {
 */
 var secondaryTimer = null;
 function renderSecondary(displayGame) {
+  duoUpdatePoints(displayGame);
   coachTipUpdate(displayGame);  // #3914
   renderMoveList();
   renderNavControls();
@@ -8152,7 +8167,6 @@ function startTraining() {
   var saved = { baseFen: baseFen, history: game.history(), viewPly: viewPly };
   game = new Chess(normalizeFen(baseFen));
   for (var i = 0; i < viewPly; i++) game.move(saved.history[i]);
-  duoResetPoints();   // a training session starts from 0 points
   train = {
     color: friendlyColorForOrientation(flipped),
     saved: saved,
@@ -8196,7 +8210,6 @@ function stopTraining(message, uidOverride) {
   var t = train;
   if (!t) return;
   train = null;
-  duoResetPoints();
   trainHideNextStep();
   clearTimeout(t.hintTimer);
   clearTimeout(t.opponentTimer);
@@ -8375,7 +8388,6 @@ function trainEndLine(message) {
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
 function trainNextLine(t) {
   duoRestartClock();  // the Duolingo clock starts over with each line
-  duoResetPoints();   // ... and so do the points
 
   while (game.history().length > t.rootPly) game.undo();
   t.gapPending = false;
@@ -9224,7 +9236,6 @@ function trainShowNextStep(t) {
 function trainNextStepResume(t) {
   if (train !== t) return;
   duoRestartClock();  // Keep re-training / pulling more cards starts a fresh run of lines
-  duoResetPoints();
   trainHideNextStep();
   t.busy = false;
   viewPly = game.history().length;
