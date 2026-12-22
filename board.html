@@ -338,7 +338,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3914i-engine-hints \u00b7 e7bc830 \u00b7 2026-12-22 03:14 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-3914i-engine-hints \u00b7 3977e8b \u00b7 2026-12-22 03:21 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4635,20 +4635,33 @@ var ENGINE_HINTS = {
   choice: ['There are several good ways to go here. Which plan do you like?', "No single right answer here. Pick a plan you'd enjoy."]
 };
 // `scores`: centipawns for the player's best moves, best first (up to three). `forcing`: the best move is a capture or a check.
-// `threat`: the player's score if they could pass, null when unknown.
-function coachClassify(scores, forcing, threat) {
+// `threat`: the player's score if they could pass, null when unknown. `defends`: the best move answers what the opponent threatens (coachDefends).
+function coachClassify(scores, forcing, threat, defends) {
   if (scores.length < 2) return null;
   var best = scores[0], gap = best - scores[1];
-  if (threat !== null && best - threat >= 200 && !forcing && gap >= 40) return 'careful';   // passing loses a lot, and the best move is a quiet one
+  if (threat !== null && threat <= -100 && best - threat >= 200 && defends && !forcing && gap >= 40) return 'careful';
   if (gap >= 120 && forcing && best >= 80) return 'chance';
   if (gap >= 80) return 'key';
   if (scores.length > 2 && best - scores[2] <= 20) return 'choice';
   return null;
 }
+// Is `best` a defensive move? `g`: the position, player to move. `threat`: what the opponent would play if the player passed ({ uci, mate },
+// mate true when it leads to mate). Against mate, any quiet move that keeps the score is a defence. Otherwise the threat must be the capture
+// of a piece, and the best move must move that piece, stop the capture, or guard the square once more. A quiet attacking move does none of these.
+function coachDefends(g, best, threat) {
+  if (!threat) return false;
+  var me = g.turn(), them = me === 'w' ? 'b' : 'w', from = threat.uci.slice(0, 2), to = threat.uci.slice(2, 4), target = g.get(to);
+  if (threat.mate) return true;
+  if (!target || target.color !== me) return false;
+  if (best.slice(0, 2) === to) return true;
+  var guards = g.attackers(to, me).length, after = new g.constructor(g.fen());
+  after.move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] });
+  return after.attackers(to, me).length > guards || !after.moves({ verbose: true }).some(function(m) { return m.color === them && m.from === from && m.to === to; });
+}
 /* ENGINE_HINTS_END */
 var COACH_LOOK = { depth: 12, movetimeMs: 350, threatDepth: 10, threatMs: 250, showWithinMs: 1500, hardMs: 10000 };
-var coachWorker = null;
-function coachWorkerStop() { if (coachWorker) { try { coachWorker.terminate(); } catch (e) { /* gone */ } coachWorker = null; } }
+var coachWorker = null, coachCancel = null;   // coachCancel ends the search in flight
+function coachWorkerStop() { if (coachCancel) coachCancel(); if (coachWorker) { try { coachWorker.terminate(); } catch (e) { /* gone */ } coachWorker = null; } }
 // One search on the coach's worker: the lines by multipv ({ cp, uci }, side to move's view), or null on an error or timeout.
 function coachSearch(fen, multiPv, depth, ms) {
   return new Promise(function(resolve) {
@@ -4657,13 +4670,14 @@ function coachSearch(fen, multiPv, depth, ms) {
       coachWorker.postMessage('uci');
     }
     var worker = coachWorker, lines = [], timer = setTimeout(function() { finish(null); }, COACH_LOOK.hardMs);
-    function finish(v) { clearTimeout(timer); worker.onmessage = worker.onerror = null; if (!v && worker === coachWorker) coachWorkerStop(); resolve(v); }
+    coachCancel = function() { finish(null); };
+    function finish(v) { coachCancel = null; clearTimeout(timer); worker.onmessage = worker.onerror = null; if (!v && worker === coachWorker) coachWorkerStop(); resolve(v); }
     worker.onerror = function() { finish(null); };
     worker.onmessage = function(ev) {
       var line = typeof ev.data === 'string' ? ev.data : '', p = line.indexOf('info') === 0 ? parseUciScoreLine(line) : null;
       if (p && p.pv.length) {
         var cp = p.mate !== null ? (p.mate > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, p.cp));
-        lines[Number((line.match(/\bmultipv (\d+)/) || [0, 1])[1]) - 1] = { cp: cp, uci: p.pv[0] };
+        lines[Number((line.match(/\bmultipv (\d+)/) || [0, 1])[1]) - 1] = { cp: cp, uci: p.pv[0], mate: p.mate };
       }
       if (parseUciBestmoveLine(line)) finish(lines.filter(Boolean));
     };
@@ -4681,9 +4695,10 @@ async function coachLook(fen) {
   var parts = fen.split(' ');
   parts[1] = parts[1] === 'w' ? 'b' : 'w'; parts[3] = '-';
   var pass = await coachSearch(parts.join(' '), 1, COACH_LOOK.threatDepth, COACH_LOOK.threatMs);
-  var uci = lines[0].uci, forcing = !!g.get(uci.slice(2, 4));
-  if (!forcing) { g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); forcing = g.isCheck(); }
-  return coachClassify(lines.map(function(l) { return l.cp; }), forcing, pass && pass.length ? -pass[0].cp : null);
+  var uci = lines[0].uci, threat = pass && pass.length ? pass[0] : null;
+  var defends = coachDefends(g, uci, threat && { uci: threat.uci, mate: threat.mate > 0 });
+  var played = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }), forcing = !!played.captured || g.isCheck();
+  return coachClassify(lines.map(function(l) { return l.cp; }), forcing, threat ? -threat.cp : null, defends);
 }
 // The hint for the player's position in Train or a game: '' until the look is done (showWithinMs at the latest), then the same text for as
 // long as this Train session lasts. One look at a time; only the newest position waits.
@@ -4705,8 +4720,8 @@ function coachHint() {
   h.next = { fen: fen, settle: settle };
   if (!h.busy) (async function() {
     h.busy = true;
-    while (h.next && train === t) { var job = h.next; h.next = null; var kind = null; try { kind = await coachLook(job.fen); } catch (e) { /* a general hint instead */ } job.settle(kind); }
-    h.busy = false;
+    while (h.next && train === t && duoThemeOn) { var job = h.next; h.next = null; var kind = null; try { kind = await coachLook(job.fen); } catch (e) { /* a general hint instead */ } job.settle(kind); }
+    h.busy = false; h.next = null;
   })();
   return '';
 }
@@ -4734,7 +4749,7 @@ function duoPaint() {
 function coachTipUpdate(displayGame) {
   var praise = duoPraise, training = duoIsTraining(), key = samePositionKey(displayGame);
   duoPraise = '';
-  if (!training) coachWorkerStop();
+  if (!training || !duoThemeOn) coachWorkerStop();
   if (!duoThemeOn) { coachTipKey = null; return; }
   if (key === coachTipKey && training === coachTipTraining) return;
   if (!training && !coachTipTraining && coachTipKey !== null) duoBase = praise || DUO_GREETING;
