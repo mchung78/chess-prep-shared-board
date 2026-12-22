@@ -338,7 +338,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3914h-game-hints \u00b7 32435d0 \u00b7 2026-12-22 02:52 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-3914i-engine-hints \u00b7 e7bc830 \u00b7 2026-12-22 03:14 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4550,13 +4550,12 @@ function duoSay(text) {
   duoPaint();
 }
 /* GAME_HINTS_START */
-// #3914: general hints for games against agent-chess, which soon leave the positions that have a tip of their own. Each hint has a
-// condition on the board and says what to think about, never a move, a square or which piece. A hint shows on every third move of the
-// player's, and the one shown longest ago comes first. The "be careful" hint need not wait its turn: it shows when a piece would be lost by
-// ignoring the opponent and there is no bigger capture to make instead (Michael: "if the best move is defensive"), but not two moves running.
-var GAME_HINT_EVERY = 3;
+// #3914: general hints for Train and games against agent-chess, for positions that have no tip of their own. Each hint has a
+// condition on the board and says what to think about, never a move, a square or which piece. In the first GAME_HINT_OPENING moves there
+// is one on every turn (Michael, 2026-12-21: "cover most moves"), later on every third; the one shown longest ago comes first.
+var GAME_HINT_OPENING = 10, GAME_HINT_EVERY = 3;
 var GAME_HINTS = [
-  { id: 'careful', text: 'Be careful here. Are all your pieces safe?', when: function(f) { return f.danger >= 2 && f.danger > f.chance; } },
+  { id: 'check', text: "You're in check. Which reply also does something for your position?", when: function(f) { return f.check; } },
   { id: 'king', text: 'Your king is still in the middle. Is it comfortable there?', when: function(f) { return f.move >= 5 && f.queens && f.mine.kingHome; } },
   { id: 'develop', text: "Some of your pieces haven't moved yet. Who could use a job?", when: function(f) { return f.move >= 5 && f.mine.minorsHome >= 2; } },
   { id: 'theirKing', text: "Your opponent's king is still in the middle. Could you make that matter?", when: function(f) { return f.move >= 7 && f.queens && f.theirs.kingHome; } },
@@ -4605,9 +4604,9 @@ function gameHintFacts(g) {
     }); });
     return worst;
   }
-  return { danger: mostToLose(me), chance: mostToLose(me === 'w' ? 'b' : 'w'), move: Number(g.fen().split(' ')[5]), queens: queens, mine: side[me], theirs: side[me === 'w' ? 'b' : 'w'] };
+  return { check: g.isCheck(), danger: mostToLose(me), chance: mostToLose(me === 'w' ? 'b' : 'w'), move: Number(g.fen().split(' ')[5]), queens: queens, mine: side[me], theirs: side[me === 'w' ? 'b' : 'w'] };
 }
-// `shown` maps a hint's id to the ply it was last shown at; `ply` the position now. The same ply always gives the same hint.
+// `shown` maps a hint's id to the ply (here: twice the turn count) it was last shown at; `ply` is now. The same ply always gives the same hint.
 function pickGameHint(g, ply, shown) {
   var last = -Infinity, id;
   for (id in shown) {
@@ -4615,27 +4614,111 @@ function pickGameHint(g, ply, shown) {
     else if (shown[id] === ply) return GAME_HINTS.filter(function(h) { return h.id === id; })[0];
     else last = Math.max(last, shown[id]);
   }
-  if (g.isCheck() || g.isGameOver()) return null;
-  var facts = gameHintFacts(g), careful = GAME_HINTS[0];
-  if (careful.when(facts) && !(ply - shown.careful < 4)) { shown.careful = ply; return careful; }
-  if (ply - last < 2 * GAME_HINT_EVERY) return null;
-  var options = GAME_HINTS.filter(function(h) { return h !== careful && h.when(facts); });
+  if (g.isGameOver()) return null;
+  var facts = gameHintFacts(g);
+  if (facts.move > GAME_HINT_OPENING && ply - last < 2 * GAME_HINT_EVERY) return null;
+  var options = GAME_HINTS.filter(function(h) { return facts.check ? h.id === 'check' : h.when(facts); });
   options.sort(function(a, b) { return (a.id in shown ? shown[a.id] : -1) - (b.id in shown ? shown[b.id] : -1); });
   if (!options.length) return null;
   shown[options[0].id] = ply;
   return options[0];
 }
 /* GAME_HINTS_END */
+/* ENGINE_HINTS_START */
+// #3914 (Michael, 2026-12-21: "automate a few types of messages ... with stockfish, rather than full LLM analysis"): the board's own
+// Stockfish looks briefly at the player's position, in drills and in games, and coachClassify turns its scores into a kind of moment. The
+// texts name no move. 'choice' stays out of drills, where only the line's own move counts.
+var ENGINE_HINTS = {
+  careful: ['Be careful here. Are all your pieces safe?', 'Take care with this one. What is your opponent hoping for?'],
+  chance: ['There may be a chance for you here. Take a closer look.', 'Something good could be waiting here. What do you see?'],
+  key: ['This move matters more than most. Take your time.', "It's worth thinking a little longer here."],
+  choice: ['There are several good ways to go here. Which plan do you like?', "No single right answer here. Pick a plan you'd enjoy."]
+};
+// `scores`: centipawns for the player's best moves, best first (up to three). `forcing`: the best move is a capture or a check.
+// `threat`: the player's score if they could pass, null when unknown.
+function coachClassify(scores, forcing, threat) {
+  if (scores.length < 2) return null;
+  var best = scores[0], gap = best - scores[1];
+  if (threat !== null && best - threat >= 200 && !forcing && gap >= 40) return 'careful';   // passing loses a lot, and the best move is a quiet one
+  if (gap >= 120 && forcing && best >= 80) return 'chance';
+  if (gap >= 80) return 'key';
+  if (scores.length > 2 && best - scores[2] <= 20) return 'choice';
+  return null;
+}
+/* ENGINE_HINTS_END */
+var COACH_LOOK = { depth: 12, movetimeMs: 350, threatDepth: 10, threatMs: 250, showWithinMs: 1500, hardMs: 10000 };
+var coachWorker = null;
+function coachWorkerStop() { if (coachWorker) { try { coachWorker.terminate(); } catch (e) { /* gone */ } coachWorker = null; } }
+// One search on the coach's worker: the lines by multipv ({ cp, uci }, side to move's view), or null on an error or timeout.
+function coachSearch(fen, multiPv, depth, ms) {
+  return new Promise(function(resolve) {
+    if (!coachWorker) {
+      try { coachWorker = new Worker(STOCKFISH_SCRIPT_PATH); } catch (e) { resolve(null); return; }
+      coachWorker.postMessage('uci');
+    }
+    var worker = coachWorker, lines = [], timer = setTimeout(function() { finish(null); }, COACH_LOOK.hardMs);
+    function finish(v) { clearTimeout(timer); worker.onmessage = worker.onerror = null; if (!v && worker === coachWorker) coachWorkerStop(); resolve(v); }
+    worker.onerror = function() { finish(null); };
+    worker.onmessage = function(ev) {
+      var line = typeof ev.data === 'string' ? ev.data : '', p = line.indexOf('info') === 0 ? parseUciScoreLine(line) : null;
+      if (p && p.pv.length) {
+        var cp = p.mate !== null ? (p.mate > 0 ? 1000 : -1000) : Math.max(-1000, Math.min(1000, p.cp));
+        lines[Number((line.match(/\bmultipv (\d+)/) || [0, 1])[1]) - 1] = { cp: cp, uci: p.pv[0] };
+      }
+      if (parseUciBestmoveLine(line)) finish(lines.filter(Boolean));
+    };
+    worker.postMessage('setoption name MultiPV value ' + multiPv);
+    worker.postMessage('position fen ' + fen);
+    worker.postMessage('go depth ' + depth + ' movetime ' + ms);
+  });
+}
+// The kind of moment `fen` is, or null.
+async function coachLook(fen) {
+  var g = new Chess(fen);
+  if (g.isCheck()) return null;   // the check hint covers it
+  var lines = await coachSearch(fen, 3, COACH_LOOK.depth, COACH_LOOK.movetimeMs);
+  if (!lines || lines.length < 2) return null;
+  var parts = fen.split(' ');
+  parts[1] = parts[1] === 'w' ? 'b' : 'w'; parts[3] = '-';
+  var pass = await coachSearch(parts.join(' '), 1, COACH_LOOK.threatDepth, COACH_LOOK.threatMs);
+  var uci = lines[0].uci, forcing = !!g.get(uci.slice(2, 4));
+  if (!forcing) { g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); forcing = g.isCheck(); }
+  return coachClassify(lines.map(function(l) { return l.cp; }), forcing, pass && pass.length ? -pass[0].cp : null);
+}
+// The hint for the player's position in Train or a game: '' until the look is done (showWithinMs at the latest), then the same text for as
+// long as this Train session lasts. One look at a time; only the newest position waits.
+function coachHint() {
+  var t = train, fen = game.fen(), h = t.coachHints || (t.coachHints = { texts: {}, shown: {}, turn: 0, busy: false, next: null });
+  if (Object.prototype.hasOwnProperty.call(h.texts, fen)) return h.texts[fen];
+  if (h.waiting === fen) return '';
+  h.waiting = fen;
+  function settle(kind) {
+    if (Object.prototype.hasOwnProperty.call(h.texts, fen)) return;
+    if (train !== t || game.fen() !== fen) { if (h.waiting === fen) h.waiting = null; return; }
+    var early = game.moveNumber() <= GAME_HINT_OPENING, general;
+    h.turn += 2;
+    if (kind && (kind !== 'choice' || (t.spar && early))) h.texts[fen] = ENGINE_HINTS[kind][(h.turn / 2) % 2];
+    else { general = pickGameHint(game, h.turn, h.shown); h.texts[fen] = general ? general.text : ''; }
+    if (h.texts[fen] && !duoEl('duoBubbleLink')) duoPaint();
+  }
+  setTimeout(function() { settle(null); }, COACH_LOOK.showWithinMs);
+  h.next = { fen: fen, settle: settle };
+  if (!h.busy) (async function() {
+    h.busy = true;
+    while (h.next && train === t) { var job = h.next; h.next = null; var kind = null; try { kind = await coachLook(job.fen); } catch (e) { /* a general hint instead */ } job.settle(kind); }
+    h.busy = false;
+  })();
+  return '';
+}
 // A tip speaks to the side to move, so in Train and in agent-chess games it shows only when that is the player, on their turn.
 function coachTipText() {
   if (duoIsTraining() && (train.busy || game.turn() !== train.color)) return '';
   if (viewPly > game.history().length) return '';  // the game is being replaced: the next render draws it
   var key = samePositionKey(buildViewGame());
   if (!Object.prototype.hasOwnProperty.call(COACH_TIPS, key)) {
-    var sp = duoIsTraining() && train.spar;
-    if (!sp || sp.ended || viewPly !== game.history().length) return '';
-    var hint = pickGameHint(game, game.history().length, sp.hintsShown || (sp.hintsShown = {}));
-    return hint ? hint.text + ' \u2014 Claude' : '';
+    if (!duoIsTraining() || (train.spar && train.spar.ended) || viewPly !== game.history().length || game.isGameOver()) return '';
+    var hint = coachHint();
+    return hint ? hint + ' \u2014 Claude' : '';
   }
   var entry = COACH_TIPS[key];
   return entry[0] + ' \u2014 ' + (COACH_TIP_AUTHORS[entry[1]] || entry[1]);
@@ -4651,6 +4734,7 @@ function duoPaint() {
 function coachTipUpdate(displayGame) {
   var praise = duoPraise, training = duoIsTraining(), key = samePositionKey(displayGame);
   duoPraise = '';
+  if (!training) coachWorkerStop();
   if (!duoThemeOn) { coachTipKey = null; return; }
   if (key === coachTipKey && training === coachTipTraining) return;
   if (!training && !coachTipTraining && coachTipKey !== null) duoBase = praise || DUO_GREETING;
