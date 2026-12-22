@@ -319,7 +319,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "7416fa7 \u00b7 2026-12-22 01:23 UTC";
+var BOARD_BUILD = "acc3919 \u00b7 2026-12-22 02:03 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4504,6 +4504,12 @@ function pieceSvg(piece) {
   return raw.replace(/id="a"/g, 'id="' + uid + '"').replace(/url\(#a\)/g, 'url(#' + uid + ')');
 }
 
+/* COACH_TIPS_START */
+// #3914: short opening tips by position (samePositionKey -> [tip, author]), copied from skills/chess-coach/data/coach-tips.json.
+// Edit the JSON, then run: UPDATE_TIPS=1 node skills/chess-coach/test/coach-tips.test.js (without UPDATE_TIPS it checks they match).
+var COACH_TIPS = {"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -":["White has taken space in the centre. Think about how you want to share it, and which pieces you'd like out first.","claude-senior"],"rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -":["The Sicilian leads to lively games. Getting your pieces out early matters more than grabbing pawns.","claude-senior"],"rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -":["The Caro-Kann is solid. Black wants a say in the centre soon, so think about how much space you want.","claude-senior"],"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -":["Both sides have a foothold in the centre. Look for moves that do more than one job.","claude-senior"],"rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -":["The Vienna can turn sharp quickly. Develop, and keep an eye on the centre.","claude-senior"],"rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -":["Before you choose a plan, check what White's last move is aiming at.","claude-senior"],"rnbqkbnr/pp2pppp/2p5/3p4/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq -":["There's tension in the centre. You don't always have to resolve it right away.","claude-senior"],"rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq -":["You can play this quietly or sharply. Pick the kind of game you enjoy, and think about how Black might answer.","claude-senior"],"r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -":["Think about which piece would be happiest off your back row, and what it would look at from there.","claude-senior"],"rnbqkb1r/pppp1ppp/5n2/4p3/4PP2/2N5/PPPP2PP/R1BQKBNR b KQkq -":["White is offering a pawn. Ask what White gets in return before you decide.","claude-senior"],"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq -":["This is the Italian. Notice what White's bishop is looking at, and keep developing.","claude-senior"],"rnbqkb1r/ppp2ppp/5n2/3pp3/4PP2/2N5/PPPP2PP/R1BQKBNR w KQkq -":["The centre is about to open. Think through the captures, and what Black wants to do next.","claude-senior"],"r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq -":["Check what Black's last move is aiming at. There are calm and sharp ways to handle it.","claude-senior"],"rn1qkbnr/pp2pppp/2p5/5b2/4N3/5N2/PPPP1PPP/R1BQKB1R w KQkq -":["Compare how active the pieces are on each side. Are any of them in contact?","claude-senior"],"rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N5/PPPP2PP/R1BQKBNR w KQkq -":["Black has an active knight in the middle of the board. Think about whether to live with it or challenge it.","claude-senior"],"r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2P2N2/PP1P1PPP/RNBQK2R w KQkq -":["You're a pawn down, but the game is open. Time matters here, so think about king safety and development.","claude-senior"],"rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N2N2/PPPP2PP/R1BQKB1R b KQkq -":["Your knight stands well in the centre. What do the rest of your pieces need?","claude-senior"],"rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N2Q2/PPPP2PP/R1B1KBNR b KQkq -":["White's queen is out early. Think about what it attacks, and whether your pieces are well supported.","claude-senior"]};
+/* COACH_TIPS_END */
+
 /* TASK_3760_DUO_UI_START */
 var duoPoints = 0, duoRemainingMs = 0, duoLastTickAt = 0, duoTimer = null, duoWasTraining = false;
 function duoIsTraining() { return typeof train !== 'undefined' && !!train; }
@@ -4513,9 +4519,42 @@ function duoRenderHud() {
   if (pts) pts.textContent = duoPointsText(duoPoints);
   if (clk) { clk.textContent = duoClockText(duoRemainingMs); clk.classList.toggle('duoLow', duoWasTraining && duoRemainingMs <= 60000); clk.classList.toggle('duoIdle', !duoWasTraining); }
 }
+// The bubble holds a message (duoBase: Train's prompt, a capture's praise, ...) and after it the coach tip for the position on the
+// board (#3914), signed by its author. The tip never replaces the message, and it is drawn afresh with each new message or position.
+var DUO_GREETING = "Let's play some chess!";
+var COACH_TIP_AUTHORS = { 'claude-senior': 'Claude', dot: 'Dot' };
+var duoBase = '', duoPraise = '', coachTipKey = null, coachTipTraining = false;
 function duoSay(text) {
+  if (!duoThemeOn || !text) return;
+  duoBase = text;
+  duoPaint();
+}
+// A tip speaks to the side to move, so in Train and in agent-chess games it shows only when that is the player, on their turn.
+function coachTipText() {
+  if (duoIsTraining() && (train.busy || game.turn() !== train.color)) return '';
+  if (viewPly > game.history().length) return '';  // the game is being replaced: the next render draws it
+  var key = samePositionKey(buildViewGame());
+  if (!Object.prototype.hasOwnProperty.call(COACH_TIPS, key)) return '';
+  var entry = COACH_TIPS[key];
+  return entry[0] + ' \u2014 ' + (COACH_TIP_AUTHORS[entry[1]] || entry[1]);
+}
+function duoPaint() {
   var bubble = duoEl('duoBubble');
-  if (bubble && duoThemeOn && text) bubble.textContent = text;
+  if (!bubble || !duoThemeOn) return;
+  var tip = coachTipText();
+  bubble.textContent = !tip ? duoBase : duoBase && duoBase !== DUO_GREETING ? duoBase + ' ' + tip : tip;
+}
+// After a render. In free play a message is about one position, so the next position drops it; Train writes its own messages, and the
+// one that says why Train stopped stays until the position changes.
+function coachTipUpdate(displayGame) {
+  var praise = duoPraise, training = duoIsTraining(), key = samePositionKey(displayGame);
+  duoPraise = '';
+  if (!duoThemeOn) { coachTipKey = null; return; }
+  if (key === coachTipKey && training === coachTipTraining) return;
+  if (!training && !coachTipTraining && coachTipKey !== null) duoBase = praise || DUO_GREETING;
+  coachTipKey = key;
+  coachTipTraining = training;
+  if (!duoEl('duoBubbleLink')) duoPaint();  // looking back through a finished game keeps the "Next line" link
 }
 // Bubble text with one clickable word inside it (#3878): "<before>" + a blue link "<label>" + "<after>". The next duoSay replaces it.
 function duoSayLink(before, label, after, onClick) {
@@ -4585,7 +4624,8 @@ function duoOnPlayerMove(move, fenBefore) {
   if (pts > 0) {
     duoPoints += pts;
     duoRenderHud();
-    duoSay('+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.');
+    duoPraise = '+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.';
+    duoSay(duoPraise);
   }
 }
 function duoSetTheme(id) {
@@ -4605,7 +4645,7 @@ function duoSetTheme(id) {
     var robot = duoEl('duoRobot');
     if (robot) robot.innerHTML = DUO_ROBOT_SVG;
     duoResetRun();
-    duoSay("Let's play some chess!");
+    duoSay(DUO_GREETING);
     if (duoTimer === null) duoTimer = setInterval(duoTick, 250);
   } else if (!on && duoTimer !== null) {
     clearInterval(duoTimer); duoTimer = null;
@@ -6887,6 +6927,7 @@ function animateMoveOnBoard(move) {
 */
 var secondaryTimer = null;
 function renderSecondary(displayGame) {
+  coachTipUpdate(displayGame);  // #3914
   renderMoveList();
   renderNavControls();
   if (analysisMode && (!train || trainPostGame())) scheduleEval(displayGame.fen());  // TASK_614: evaluate the VIEWED position, except during a drill (a finished spar game can be analysed)
