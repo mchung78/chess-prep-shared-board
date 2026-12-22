@@ -338,7 +338,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3914i-engine-hints \u00b7 3977e8b \u00b7 2026-12-22 03:21 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-3914i-engine-hints \u00b7 e210bf3 \u00b7 2026-12-22 03:25 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4642,14 +4642,15 @@ function coachClassify(scores, forcing, threat, defends) {
   if (threat !== null && threat <= -100 && best - threat >= 200 && defends && !forcing && gap >= 40) return 'careful';
   if (gap >= 120 && forcing && best >= 80) return 'chance';
   if (gap >= 80) return 'key';
-  if (scores.length > 2 && best - scores[2] <= 20) return 'choice';
+  if (best >= -150 && scores.length > 2 && best - scores[2] <= 20) return 'choice';   // not when every move loses
   return null;
 }
 // Is `best` a defensive move? `g`: the position, player to move. `threat`: what the opponent would play if the player passed ({ uci, mate },
-// mate true when it leads to mate). Against mate, any quiet move that keeps the score is a defence. Otherwise the threat must be the capture
+// mate true when it leads to mate). `mates`: the player's best line is itself a mate, so the move attacks. Else a quiet move that keeps the
+// score against a mate threat must have stopped it. Without a mate threat the threat must be the capture
 // of a piece, and the best move must move that piece, stop the capture, or guard the square once more. A quiet attacking move does none of these.
-function coachDefends(g, best, threat) {
-  if (!threat) return false;
+function coachDefends(g, best, threat, mates) {
+  if (!threat || mates) return false;
   var me = g.turn(), them = me === 'w' ? 'b' : 'w', from = threat.uci.slice(0, 2), to = threat.uci.slice(2, 4), target = g.get(to);
   if (threat.mate) return true;
   if (!target || target.color !== me) return false;
@@ -4696,7 +4697,7 @@ async function coachLook(fen) {
   parts[1] = parts[1] === 'w' ? 'b' : 'w'; parts[3] = '-';
   var pass = await coachSearch(parts.join(' '), 1, COACH_LOOK.threatDepth, COACH_LOOK.threatMs);
   var uci = lines[0].uci, threat = pass && pass.length ? pass[0] : null;
-  var defends = coachDefends(g, uci, threat && { uci: threat.uci, mate: threat.mate > 0 });
+  var defends = coachDefends(g, uci, threat && { uci: threat.uci, mate: threat.mate > 0 }, lines[0].mate > 0);
   var played = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }), forcing = !!played.captured || g.isCheck();
   return coachClassify(lines.map(function(l) { return l.cp; }), forcing, threat ? -threat.cp : null, defends);
 }
