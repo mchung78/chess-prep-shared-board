@@ -114,10 +114,13 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoTitle { margin:10px 0 6px; font-size:26px; font-weight:800; color:var(--text-primary, #eee); }
 #duoCoach { display:flex; align-items:center; gap:12px; }
 #duoRobot { flex:0 0 64px; width:64px; height:64px; }
-#duoBubble { position:relative; flex:1 1 auto; padding:12px 16px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; min-height:1.4em; }
+#duoBubbleBox { position:relative; flex:1 1 auto; min-width:0; padding:12px 16px 8px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; }
+#duoBubble { min-height:1.4em; }
+#duoFeedbackBtn { display:block; margin:4px 0 0 auto; padding:2px 0; border:0; background:none; font:inherit; font-size:12px; font-weight:600; color:#6f7f88; text-decoration:underline; cursor:pointer; }  /* #3961 */
+#duoFeedbackBtn:hover, #duoFeedbackBtn:focus-visible { color:#1899d6; }
 #duoBubble .duoLink { display:inline; padding:0; margin:0; border:0; background:none; font:inherit; font-weight:700; color:#1cb0f6; text-decoration:underline; cursor:pointer; }
 #duoBubble .duoLink:hover, #duoBubble .duoLink:focus-visible { color:#1899d6; }
-#duoBubble::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
+#duoBubbleBox::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
 body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px #e9edf0, 0 7px 0 3px #e9edf0; }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
 /* The coordinates stay (they were never hidden: the inline display:flex beats a plain rule). The frame is a box-shadow that
@@ -227,7 +230,7 @@ Analysis
 <div id="duoHeader" hidden>
 <div id="duoBar"><span id="duoPoints" aria-live="polite">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
 <div id="duoTitle">Play Chess</div>
-<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubble" role="status"></div></div>
+<div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubbleBox"><div id="duoBubble" role="status"></div><button type="button" id="duoFeedbackBtn" title="Tell us what you think of this message.">Feedback</button></div></div>
 </div>
 <div id="repertoireStats" class="panelCard" style="display:none; font-size:12px; color:var(--text-secondary, #aaa); white-space:pre-wrap;" title="Learned: answered cleanly on a review after its first day, with no miss since. Due: scheduled for review now. A learned move left overdue for 30 days (or its own interval, if longer) expires: it drops out of Learned and Due and goes back to being new; train it again to relearn it. 50/94 due: 94 are due, the cap defers all but 50 for 2 hours: lowest probability first, with positions from your own recent Lichess games ranked one level higher."></div>
 <details id="missedPanel" class="panelCard" style="display:none; font-size:13px;">
@@ -247,6 +250,18 @@ Analysis
 </div>
 </div>
 </div>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle" style="width:calc(100% - 32px); max-width:460px; box-sizing:border-box; background:var(--bg-primary, #18181b); color:var(--text-primary, #eee); border:1px solid var(--border-strong, #666); border-radius:8px; padding:16px;">
+<form id="feedbackForm" method="dialog" style="font-size:14px;">
+<h3 id="feedbackTitle" style="margin:0 0 8px; font-size:16px;">Feedback on this message</h3>
+<blockquote id="feedbackQuote" style="margin:0 0 12px; padding:6px 10px; border-left:3px solid #1cb0f6; font-size:13px; color:var(--text-secondary, #aaa); max-height:120px; overflow-y:auto;"></blockquote>
+<fieldset id="feedbackReasons" style="border:0; margin:0 0 10px; padding:0;"><legend style="padding:0; margin-bottom:4px;">Pick any that fit:</legend></fieldset>
+<label for="feedbackText" style="display:block; margin-bottom:4px;">Anything else? (optional)</label>
+<textarea id="feedbackText" rows="3" maxlength="500" style="width:100%; box-sizing:border-box; background:var(--bg-secondary, #222); color:var(--text-primary, #eee); border:1px solid var(--border-strong, #666); border-radius:4px; padding:6px; font:inherit;"></textarea>
+<p style="margin:6px 0; font-size:12px; color:var(--text-secondary, #aaa);">Saved with this message and the position, so the coach can improve.</p>
+<p id="feedbackStatus" role="status" style="min-height:1.3em; margin:0 0 8px; font-size:13px;"></p>
+<div style="display:flex; gap:8px; justify-content:flex-end;"><button type="button" id="feedbackCancelBtn">Cancel</button><button type="submit" id="feedbackSendBtn">Send</button></div>
+</form>
+</dialog>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle" style="width:calc(100% - 32px); max-width:640px; box-sizing:border-box; background:var(--bg-primary, #18181b); color:var(--text-primary, #eee); border:1px solid var(--border-strong, #666); border-radius:8px; padding:16px;">
 <h3 id="settingsTitle" style="margin:0 0 4px; font-size:16px;">Settings <span title="Saved to your account, so they follow you to other devices. Close saves your changes; Esc closes without saving. A setting left on its default follows any future change to that default." style="font-size:11px; color:var(--text-secondary, #aaa); cursor:help; border:1px solid var(--border-strong, #666); border-radius:50%; padding:0 5px; vertical-align:middle;">?</span></h3>
 <div id="settingsTabs" role="tablist" aria-label="Settings sections" style="display:flex; gap:4px; margin:8px 0 12px; border-bottom:1px solid var(--border-strong, #666);">
@@ -319,7 +334,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "acc3919 \u00b7 2026-12-22 02:03 UTC";
+var BOARD_BUILD = "1892b49 \u00b7 2026-12-22 02:12 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -575,6 +590,7 @@ function handleBoardAuthChange(user) {
   attachRepertoire(user);  // TASK_629
   attachGameMistakes(user);  // #668: per-uid Lichess link + sync cursor
   attachSettings(user);  // TASK_709: per-uid settings, defaults when signed out
+  feedbackAccountChanged();  // #3961
   if (user) pruneExpiredHistory();  // TASK_651
   // TASK_620 (Codex review of #623): a newly signed-in player can now
   // fill cache misses, so retry lookups that failed as not_cached while
@@ -4586,6 +4602,7 @@ function duoRestartClock() {
   duoRenderHud();
 }
 function duoPlayerToMove() {
+  if (feedbackOpen()) return false;  // #3961: writing feedback costs no time
   if (game.isGameOver()) return false;  // nobody has a move left: the clock stops
   if (duoIsTraining()) return !train.busy && game.turn() === train.color;
   return false;  // no training session: the clock is idle
@@ -4654,6 +4671,74 @@ function duoSetTheme(id) {
 }
 if (duoEl('duoContinueBtn')) duoEl('duoContinueBtn').onclick = function() { duoEl('duoBanner').hidden = true; };  // stays dismissed until the position changes
 /* TASK_3760_DUO_UI_END */
+
+/* BUBBLE_FEEDBACK_START */
+// #3961: the "Feedback" link in every speech bubble. The message, position and mode are taken when the form opens, so the entry is about
+// what the player saw even if the game moves on. Saved to bubbleFeedback/<uid>/<id> (infra/rules.json: new entries only).
+var FEEDBACK_REASONS = [['helpful', 'Helpful'], ['tooHelpful', 'Gives too much away'], ['tooVague', 'Too vague'], ['wrong', 'Wrong or misleading'],
+  ['confusing', 'Hard to understand'], ['timing', 'Shown at the wrong time']];
+var feedbackDraft = null, feedbackSending = false;
+function feedbackOpen() { var d = document.getElementById('feedbackDialog'); return !!(d && d.open); }
+// The entry the rules accept, or null when nothing was picked or written.
+function feedbackEntry(draft, picked, text, ts) {
+  var entry = { bubble: draft.bubble, pos: draft.pos, mode: draft.mode, build: draft.build, ts: ts };
+  text = String(text || '').trim().slice(0, 500);
+  if (picked.length) { entry.reasons = {}; picked.forEach(function(k) { entry.reasons[k] = true; }); }
+  if (text) entry.text = text;
+  return picked.length || text ? entry : null;
+}
+function feedbackStatus(text) { document.getElementById('feedbackStatus').textContent = text; }
+function openFeedback() {
+  var dialog = document.getElementById('feedbackDialog'), bubble = duoEl('duoBubble').textContent.trim();
+  if (!bubble || typeof dialog.showModal !== 'function' || dialog.open) return;
+  feedbackDraft = { uid: currentUser ? currentUser.uid : null, bubble: bubble.slice(0, 1000), pos: repertoireStorageKey(samePositionKey(buildViewGame())),
+    mode: !duoIsTraining() ? 'play' : train.spar ? 'spar' : 'train', build: String(BOARD_BUILD).slice(0, 100) };
+  document.getElementById('feedbackForm').reset();
+  document.getElementById('feedbackQuote').textContent = feedbackDraft.bubble;
+  document.getElementById('feedbackSendBtn').disabled = !currentUser;
+  feedbackStatus(currentUser ? '' : 'Sign in to send feedback.');
+  dialog.showModal();
+}
+// A draft belongs to the account that opened the form: signing out or switching accounts closes it and clears it (Dot, #3978).
+function feedbackAccountChanged() {
+  if (feedbackDraft && feedbackDraft.uid !== (currentUser ? currentUser.uid : null)) document.getElementById('feedbackDialog').close();
+}
+function sendFeedback(ev) {
+  ev.preventDefault();  // the dialog closes only once the entry is saved
+  if (feedbackSending || !feedbackDraft) return;
+  if (!currentUser || !firebaseReady) { feedbackStatus('Sign in to send feedback.'); return; }
+  if (feedbackDraft.uid !== currentUser.uid) { document.getElementById('feedbackDialog').close(); return; }  // never saved under another account
+  var picked = FEEDBACK_REASONS.map(function(r) { return r[0]; }).filter(function(k) { return document.getElementById('feedback-' + k).checked; });
+  var entry = feedbackEntry(feedbackDraft, picked, document.getElementById('feedbackText').value, firebase.database.ServerValue.TIMESTAMP);
+  if (!entry) { feedbackStatus('Pick at least one, or write a few words.'); return; }
+  var draft = feedbackDraft, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+  var button = document.getElementById('feedbackSendBtn');
+  feedbackSending = true; button.disabled = true; feedbackStatus('Sending...');
+  firebase.database().ref('bubbleFeedback/' + currentUser.uid + '/' + id).set(entry).then(function() {
+    if (feedbackDraft !== draft) return;
+    feedbackStatus('Thanks! Your feedback is saved.');
+    setTimeout(function() { if (feedbackDraft === draft && feedbackOpen()) document.getElementById('feedbackDialog').close(); }, 1200);
+  }, function() {
+    if (feedbackDraft !== draft) return;
+    button.disabled = false;
+    feedbackStatus("Couldn't save it. If you're not a test user yet, join in Settings > Account, then try again.");
+  }).then(function() { feedbackSending = false; });
+}
+(function() {
+  var box = document.getElementById('feedbackReasons'), dialog = document.getElementById('feedbackDialog');
+  if (!box || !dialog) return;
+  FEEDBACK_REASONS.forEach(function(r) {
+    var label = document.createElement('label'), input = document.createElement('input');
+    label.style.cssText = 'display:flex; gap:8px; align-items:center; padding:3px 0; cursor:pointer;';
+    input.type = 'checkbox'; input.id = 'feedback-' + r[0];
+    label.appendChild(input); label.appendChild(document.createTextNode(r[1])); box.appendChild(label);
+  });
+  document.getElementById('duoFeedbackBtn').onclick = openFeedback;
+  document.getElementById('feedbackForm').onsubmit = sendFeedback;
+  document.getElementById('feedbackCancelBtn').onclick = function() { dialog.close(); };
+  dialog.addEventListener('close', function() { feedbackDraft = null; document.getElementById('feedbackForm').reset(); });
+})();
+/* BUBBLE_FEEDBACK_END */
 
 /* TASK_3761_ENROLL_START */
 /*
@@ -7264,6 +7349,7 @@ document.addEventListener('keydown', function(ev) {
   var tag = document.activeElement && document.activeElement.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   if (settingsDialogEl && settingsDialogEl.open) return;  // TASK_709: the dialog owns the keyboard
+  if (feedbackOpen()) return;  // #3961: so does this one
   if (ev.key === 'ArrowLeft') { ev.preventDefault(); goToPly(viewPly - 1); }
   else if (ev.key === 'ArrowRight') { ev.preventDefault(); goToPly(viewPly + 1); }
   else if (ev.key === 'Home') { ev.preventDefault(); goToPly(0); }
