@@ -280,6 +280,7 @@ Analysis
 <div role="tabpanel" id="settingsPane-training" data-pane="training" aria-labelledby="settingsTab-training" class="settingsPane">
 <div data-row="spar" style="grid-column:1 / -1; margin:0 0 6px; padding-top:8px; border-top:1px solid var(--border-strong, #666);">
 <div style="font-size:13px; margin-bottom:4px;" title="After a Train line ends the board plays on: first Lichess-Explorer-weighted replies, then agent-chess, a home-grown engine that learns from the games it loses. These apply at once on this device; Close does not save them.">Spar vs agent-chess</div>
+<label style="display:flex; gap:6px; align-items:center; font-size:13px; margin-bottom:6px;" title="The robot's speech bubble: hints, and feedback on your moves in Train. For the Duolingo and AgentChess themes. Remembered in this browser."><input type="checkbox" id="bubblesToggle"> Show chat bubbles (hints and move feedback)</label>
 <label style="display:flex; gap:6px; align-items:center; font-size:13px; margin-bottom:6px;" title="After a line ends, play on against Lichess-Explorer-weighted moves, then against agent-chess."><input type="checkbox" id="sparToggle"> Spar after each line</label>
 <label style="display:flex; gap:6px; align-items:center; font-size:13px; margin-bottom:6px;" title="When a spar game ends, Stockfish runs in the background in this browser (about 20 seconds) and scores each of agent-chess's moves, so it can learn from its mistakes. Nothing runs during a game."><input type="checkbox" id="sparLabelToggle"> Label finished games with Stockfish</label>
 <div id="sparEloRow" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:13px; margin-bottom:6px;" title="How strong agent-chess plays. Adaptive follows your rating: it starts at 1000 and moves with your results over about your last 20 games. Fixed plays at the level you pick. Levels are Elo on the Stockfish scale; under 1320 they are extrapolated.">
@@ -340,7 +341,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "e7f65ff \u00b7 2026-12-22 05:14 UTC";
+var BOARD_BUILD = "e8c544e \u00b7 2026-12-22 05:41 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4555,6 +4556,21 @@ function duoRenderHud() {
 // The bubble holds a message (duoBase: Train's prompt, a capture's praise, ...) and after it the coach tip for the position on the
 // board (#3914). The tip never replaces the message, and it is drawn afresh with each new message or position.
 var DUO_GREETING = "Let's play some chess!";
+// The chat bubble can be switched off in Settings (Michael, 2026-12-21), per browser. Off: no robot, no bubble and no engine looks.
+var BUBBLES_KEY = 'chessPrepBoard.chatBubbles', bubblesShown = true;
+try { bubblesShown = localStorage.getItem(BUBBLES_KEY) !== '0'; } catch (e) { /* storage blocked: shown */ }
+function coachOn() { return duoThemeOn && bubblesShown; }
+function setBubblesShown(on) {
+  bubblesShown = on;
+  try { localStorage.setItem(BUBBLES_KEY, on ? '1' : '0'); } catch (e) { /* this session only */ }
+  duoEl('duoCoach').style.display = on ? '' : 'none';
+  if (!on) coachWorkerStop(); else if (!duoEl('duoBubbleLink')) duoPaint();
+}
+duoEl('duoCoach').style.display = bubblesShown ? '' : 'none';
+if (duoEl('bubblesToggle')) {
+  duoEl('bubblesToggle').checked = bubblesShown;
+  duoEl('bubblesToggle').onchange = function() { setBubblesShown(this.checked); };
+}
 var duoBase = '', duoPraise = '', coachTipKey = null, coachTipTraining = false;
 // Whose move it is stands in the Train panel already, so the bubble leaves it out (Michael, 2026-12-21).
 function duoQuiet() { if (duoThemeOn) { duoBase = ''; duoPaint(); } }
@@ -4675,6 +4691,27 @@ function coachDefends(g, best, threat, mates) {
   after.move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] });
   return after.attackers(to, me).length > guards || !after.moves({ verbose: true }).some(function(m) { return m.color === them && m.from === from && m.to === to; });
 }
+// Feedback on the move just played, like ! !! ? ?? in annotated games (Michael, 2026-12-21). It never names a better move.
+var MOVE_VERDICTS = {
+  brilliant: ['Brilliant (!!) You gave something up, and it works.', 'Wow (!!) A brave idea, and a very strong one.'],
+  great: ['Great move (!) That one mattered.', 'Well found (!) Nothing else was as good.'],
+  miss: ['A missed chance (\u2715) Your opponent slipped, and you could have made more of it.', "You missed something (\u2715) Your opponent's last move was a mistake."],
+  mistake: ['That was a mistake (?) There was something better.', 'Not your best (?) What did that move give up?'],
+  blunder: ['Ouch, a blunder (??) It gave your opponent a real chance.', "That one hurts (??) Look at what it left open."]
+};
+// The chance to win, 0 to 100, for a score in centipawns (the curve Lichess uses), so 2 pawns matter less when the game is decided.
+function coachWinChance(cp) { return 100 / (1 + Math.exp(-0.00368208 * cp)); }
+// `best`: the score of the best move; `other`: of the best move besides the one played; `played`: of the one played, all from the player's
+// side. `before`: the score before the opponent's last move, null when unknown. `obvious`: a recapture, or a capture that simply wins material. `gives`: the pawns' worth the opponent may now take.
+function coachVerdict(m) {
+  var loss = coachWinChance(m.best) - coachWinChance(m.played);
+  // A miss: the opponent's move gave a real chance, and this one gives it back, but against the score before that slip it would not be a mistake.
+  if (loss >= 10 && m.before !== null && coachWinChance(m.best) - coachWinChance(m.before) >= 10 && coachWinChance(m.before) - coachWinChance(m.played) < 10) return 'miss';
+  if (loss >= 15) return 'blunder';
+  if (loss >= 10) return 'mistake';
+  if (m.obvious || loss > 2 || coachWinChance(m.played) - coachWinChance(m.other) < 10) return null;
+  return m.gives >= 2 && m.played >= 0 ? 'brilliant' : 'great';
+}
 /* ENGINE_HINTS_END */
 var COACH_LOOK = { depth: 12, movetimeMs: 350, threatDepth: 10, threatMs: 250, showWithinMs: 1500, hardMs: 10000 };
 var coachWorker = null, coachCancel = null;   // coachCancel ends the search in flight
@@ -4716,17 +4753,73 @@ async function coachLook(fen) {
   var uci = lines[0].uci, threat = pass && pass.length ? pass[0] : null;
   var defends = coachDefends(g, uci, threat && { uci: threat.uci, mate: threat.mate > 0 }, lines[0].mate > 0);
   var played = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }), forcing = !!played.captured || g.isCheck();
-  return { kind: coachClassify(lines.map(function(l) { return l.cp; }), forcing, threat ? -threat.cp : null, defends), kingMove: kingMove };
+  return { kind: coachClassify(lines.map(function(l) { return l.cp; }), forcing, threat ? -threat.cp : null, defends), kingMove: kingMove, lines: lines };
+}
+// { kind: the verdict on `uci` played from `fen`, or null; played: its score }, or null. `lines`: that position's best moves when a look
+// already found them. `before`: see coachVerdict.
+async function coachJudge(fen, uci, lines, retakes, before) {
+  lines = lines || await coachSearch(fen, 3, COACH_LOOK.depth, COACH_LOOK.movetimeMs);
+  if (!lines || lines.length < 2) return null;   // no engine, or no choice
+  var g = new Chess(fen), move = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  var own = lines.filter(function(l) { return l.uci === uci; })[0], others = lines.filter(function(l) { return l !== own; }), played;
+  if (own) played = own.cp;
+  else if (g.isCheckmate()) played = 1000;
+  else if (g.isGameOver()) played = 0;
+  else { var after = await coachSearch(g.fen(), 1, COACH_LOOK.depth - 1, COACH_LOOK.movetimeMs); if (!after || !after.length) return null; played = -after[0].cp; }
+  return { played: played, kind: coachVerdict({ best: Math.max(lines[0].cp, played), other: others[0].cp, played: played, before: before, obvious: retakes || duoExchangeGainCp(fen, move) > 0,
+    gives: g.isGameOver() ? 0 : gameHintFacts(g).chance - duoMoveGainCp(move) / 100 }) };
+}
+// Runs one job at a time on the coach's worker: the verdict on the last move first, then the newest position's look.
+async function coachRun(t, h) {
+  if (h.busy) return;
+  h.busy = true;
+  while ((h.judge || h.next) && train === t && coachOn()) {
+    var job = h.judge || h.next, result = null;
+    if (job === h.judge) h.judge = null; else h.next = null;
+    try { result = await job.run(); } catch (e) { /* no verdict; a general hint */ }
+    job.settle(result);
+  }
+  h.busy = false; h.next = h.judge = null;
+}
+function coachState(t) { return t.coachHints || (t.coachHints = { texts: {}, shown: {}, turn: 0, busy: false, next: null, judge: null, verdicts: 0, said: {} }); }
+// Takes the verdict away, and any still being worked out with it.
+function coachForget(t) {
+  t.verdict = '';
+  if (t.coachHints) { t.coachHints.verdicts++; t.coachHints.judge = null; }
+}
+// Called with each move the player makes in Train. `only`: 'bad' for a move the drill rejects (a sound move that is not the line's gets no
+// verdict), 'good' for the line's own move, null in a game.
+function coachMoveMade(t, move, fenBefore, only) {
+  coachForget(t);
+  if (!coachOn()) return;
+  var h = coachState(t), past = game.history({ verbose: true }), at = past.length - 1;
+  while (at >= 0 && past[at].before !== fenBefore) at--;
+  var last = at > 0 ? past[at - 1] : at < 0 ? past[past.length - 1] : null;   // a rejected move is off the board already
+  var retakes = !!(last && last.captured && last.to === move.to), lines = h.lines && h.lines.fen === fenBefore ? h.lines.lines : null, turn = ++h.verdicts;
+  h.judge = { run: function() {
+    // The score of the player's previous move, when the opponent's last move was the answer to it.
+    var before = last && h.prev && h.prev.fen === last.before ? h.prev.cp : null;
+    return coachJudge(fenBefore, move.from + move.to + (move.promotion || ''), lines, retakes, before);
+  }, settle: function(judged) {
+    var kind = judged && judged.kind;
+    if (judged && only !== 'bad') h.prev = { fen: move.after, cp: judged.played };
+    if (!kind || train !== t || turn !== h.verdicts || only && (only === 'bad') !== (kind === 'miss' || kind === 'mistake' || kind === 'blunder')) return;
+    h.said[kind] = (h.said[kind] || 0) + 1;   // each kind takes turns with its own two wordings
+    t.verdict = MOVE_VERDICTS[kind][(h.said[kind] - 1) % 2];
+    if (!duoEl('duoBubbleLink')) duoPaint();
+  } };
+  coachRun(t, h);
 }
 // The hint for the player's position in Train or a game: '' until the look is done (showWithinMs at the latest), then the same text for as
 // long as this Train session lasts. One look at a time; only the newest position waits.
 function coachHint() {
-  var t = train, fen = game.fen(), h = t.coachHints || (t.coachHints = { texts: {}, shown: {}, turn: 0, busy: false, next: null });
+  var t = train, fen = game.fen(), h = coachState(t);
   if (Object.prototype.hasOwnProperty.call(h.texts, fen)) return h.texts[fen];
   if (h.waiting === fen) return '';
   h.waiting = fen;
   function settle(look) {
     var kind = look && look.kind;
+    if (look) h.lines = { fen: fen, lines: look.lines };
     if (Object.prototype.hasOwnProperty.call(h.texts, fen)) return;
     if (train !== t || game.fen() !== fen) { if (h.waiting === fen) h.waiting = null; return; }
     var early = game.moveNumber() <= GAME_HINT_OPENING, general;
@@ -4736,12 +4829,8 @@ function coachHint() {
     if (h.texts[fen] && !duoEl('duoBubbleLink')) duoPaint();
   }
   setTimeout(function() { settle(null); }, COACH_LOOK.showWithinMs);
-  h.next = { fen: fen, settle: settle };
-  if (!h.busy) (async function() {
-    h.busy = true;
-    while (h.next && train === t && duoThemeOn) { var job = h.next; h.next = null; var look = null; try { look = await coachLook(job.fen); } catch (e) { /* a general hint instead */ } job.settle(look); }
-    h.busy = false; h.next = null;
-  })();
+  h.next = { run: function() { return coachLook(fen); }, settle: settle };
+  coachRun(t, h);
   return '';
 }
 // A tip speaks to the side to move, so in Train and in agent-chess games it shows only when that is the player, on their turn.
@@ -4759,9 +4848,9 @@ function coachTipText() {
 }
 function duoPaint() {
   var bubble = duoEl('duoBubble');
-  if (!bubble || !duoThemeOn) return;
-  var tip = coachTipText();
-  bubble.textContent = !tip ? duoBase : duoBase && duoBase !== DUO_GREETING ? duoBase + ' ' + tip : tip;
+  if (!bubble || !coachOn()) return;
+  var tip = coachTipText(), verdict = duoIsTraining() && train.verdict || '';
+  bubble.textContent = [duoBase === DUO_GREETING && (tip || verdict) ? '' : duoBase, verdict, tip].filter(Boolean).join(' ');
   duoEl('duoBubbleBox').style.visibility = bubble.textContent ? '' : 'hidden';   // nothing to say: no empty bubble, and nothing moves
 }
 // After a render. In free play a message is about one position, so the next position drops it; Train writes its own messages, and the
@@ -4769,7 +4858,7 @@ function duoPaint() {
 function coachTipUpdate(displayGame) {
   var praise = duoPraise, training = duoIsTraining(), key = samePositionKey(displayGame);
   duoPraise = '';
-  if (!training || !duoThemeOn) coachWorkerStop();
+  if (!training || !coachOn()) coachWorkerStop();
   if (!duoThemeOn) { coachTipKey = null; return; }
   if (key === coachTipKey && training === coachTipTraining) return;
   if (!training && !coachTipTraining && coachTipKey !== null) duoBase = praise || DUO_GREETING;
@@ -8387,6 +8476,7 @@ function trainEndLine(message) {
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
 function trainNextLine(t) {
   duoRestartClock();  // the Duolingo clock starts over with each line
+  coachForget(t);
 
   while (game.history().length > t.rootPly) game.undo();
   t.gapPending = false;
@@ -8707,7 +8797,7 @@ function sparOnUserMove(t, from, to) {
   var fenBefore = game.fen(), move;
   try { move = game.move({ from: from, to: to, promotion: 'q' }); }
   catch (error) { return false; }
-  if (move) duoOnPlayerMove(move, fenBefore);   // the points count the player's material in a spar game too (Michael, 2026-12-20)
+  if (move) { duoOnPlayerMove(move, fenBefore); coachMoveMade(t, move, fenBefore, null); }
   hideRepertoireNotice();
   viewPly = game.history().length;
   render();
@@ -9133,6 +9223,7 @@ async function sparRatingAfterGame(uploaded, statusPrefix) {
 }
 
 function sparFinish(t, result) {
+  coachForget(t);   // the result has the bubble now
   var sp = t.spar;
   if (!sp || sp.ended) return;
   sp.ended = true;
@@ -9357,6 +9448,7 @@ function trainContinueAfterChange(t, notice) {
 // signed-in player and position, so a stale answer does nothing. A weak move is only taken
 // back here (the train message says why); Keep anyway exists in play mode, not while training.
 function trainGuardedAdd(t, move, fenBefore, keyBefore, pathBefore, isChange) {
+  coachForget(t);   // the repertoire check has its own message
   var lineId = t.lineId;
   var uid = currentUser && currentUser.uid;
   var fenAfter = game.fen();
@@ -9449,6 +9541,7 @@ function trainOnUserMove(from, to) {
     (grade === 'correct' && trainMoveChangesPreference(repertoireData, keyBefore, move.san)));
   if (grade === 'wrong' && !change) {
     game.undo();
+    coachMoveMade(t, move, fenBefore, 'bad');
     t.mistakesAt.set(keyBefore, Date.now());
     if (!t.turn.counted) {
       t.turn.counted = true;
@@ -9469,7 +9562,8 @@ function trainOnUserMove(from, to) {
   }
   recordRepertoireMove(keyBefore, move, { src: 'train' });
   noteRepertoireMoveLocally(keyBefore, move.san);
-  duoOnPlayerMove(move, fenBefore);  // #3760: scored only once the move is kept (the guarded path scores in keep())
+  duoOnPlayerMove(move, fenBefore);  // #3760: praised only once the move is kept (the guarded path does it in keep())
+  coachMoveMade(t, move, fenBefore, 'good');
   if (change) {
     // #1145 round 2: a deliberate switch to an older stored favorite is an
     // eligible first attempt like any other correct move, so it is scored
