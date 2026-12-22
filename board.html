@@ -341,7 +341,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "2a82fa4 \u00b7 2026-12-22 20:39 UTC";
+var BOARD_BUILD = "363ba6c \u00b7 2026-12-22 21:57 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -8488,7 +8488,10 @@ function trainNextLine(t) {
   t.gapPending = false;
   t.changeEndPly = 0;  // #830b: the post-change allowance belongs to the line that made the change
   trainChooseTarget(t);
-  if (!t.target && trainShowNextStep(t)) return;  // #1144: nothing actionable left - ask what next (busy stays on)
+  if (!t.target && trainShowNextStep(t)) {  // #1144: nothing actionable left - ask what next (busy stays on)
+    render();  // the finished line must not stay on the board (#4200)
+    return;
+  }
   t.busy = false;
   viewPly = game.history().length;
   render();
