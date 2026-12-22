@@ -319,7 +319,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/task-3914e-bubble-first \u00b7 dcddf1e \u00b7 2026-12-22 00:47 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/task-3914f-show-tips \u00b7 543ecd7 \u00b7 2026-12-22 01:45 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4504,6 +4504,12 @@ function pieceSvg(piece) {
   return raw.replace(/id="a"/g, 'id="' + uid + '"').replace(/url\(#a\)/g, 'url(#' + uid + ')');
 }
 
+/* COACH_TIPS_START */
+// #3914: short opening tips by position (samePositionKey -> [tip, author]), copied from skills/chess-coach/data/coach-tips.json.
+// Edit the JSON, then run: UPDATE_TIPS=1 node skills/chess-coach/test/coach-tips.test.js (without UPDATE_TIPS it checks they match).
+var COACH_TIPS = {"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -":["Claim your share of the centre with 1...e5, or play 1...c5 for a sharper fight.","claude-senior"],"rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -":["Develop with 2.Nf3. It prepares d4, which opens the centre while your pieces come out.","claude-senior"],"rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -":["Black wants to play ...d5. Take the centre first with 2.d4.","claude-senior"],"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -":["Play 2.Nf3. It brings out a knight and attacks the e5 pawn at once.","claude-senior"],"rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -":["2...Nf6 is a natural reply. If White plays 3.f4 next, hit back with 3...d5.","claude-senior"],"rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -":["Your e5 pawn is under attack. Protect it with 2...Nc6, which also brings out a knight.","claude-senior"],"rnbqkbnr/pp2pppp/2p5/3p4/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq -":["Build your centre with 3.d4, or bring out a knight with 3.Nf3. Both are good.","claude-senior"],"rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq -":["3.Nf3 and 3.Bc4 are both sound. 3.f4 is riskier, because Black can answer 3...d5.","claude-senior"],"r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -":["Bring out a bishop. 3.Bb5 bothers the knight that guards e5, and 3.Bc4 aims at f7.","claude-senior"],"rnbqkb1r/pppp1ppp/5n2/4p3/4PP2/2N5/PPPP2PP/R1BQKBNR b KQkq -":["Hit back in the centre with 3...d5! If you take on f4, White plays e5 and your knight has to move.","claude-senior"],"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq -":["Play 3...Nf6 to attack e4, or 3...Bc5 to develop calmly. After 3...Nf6, watch for 4.Ng5, aiming at f7.","claude-senior"],"rnbqkbnr/pp2pppp/2p5/8/4p3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq -":["Simply take back with 4.Nxe4. The jump 4.Ne5 looks active, but 4...Qd4 attacks the knight.","claude-senior"],"rnbqkb1r/ppp2ppp/5n2/3pp3/4PP2/2N5/PPPP2PP/R1BQKBNR w KQkq -":["Take the centre with 4.fxe5. After 4...Nxe4, be ready to challenge the knight.","dot"],"r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq -":["4.d3 guards e4, and 4.Ng5 attacks f7. 4.c3 looks natural, but it lets Black take on e4.","claude-senior"],"rnbqkb1r/ppp2ppp/5n2/3pP3/4P3/2N5/PPPP2PP/R1BQKBNR b KQkq -":["Play 4...Nxe4. You win back a pawn and plant your knight in the centre.","dot"],"r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R b KQkq -":["The e4 pawn is free, so take it with 4...Nxe4. If White castles, 5...d5 gains time on the bishop.","claude-senior"],"rn1qkbnr/pp2pppp/2p5/5b2/4N3/5N2/PPPP1PPP/R1BQKB1R w KQkq -":["Play 5.Ng3. Your knight moves to safety and attacks the bishop.","claude-senior"],"rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N5/PPPP2PP/R1BQKBNR w KQkq -":["Develop with 5.Nf3, or put pressure on the knight with 5.Qf3. Trading with 5.Nxe4 makes Black's game easier.","claude-senior"],"r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/2P2N2/PP1P1PPP/RNBQK2R w KQkq -":["You are a pawn down, so get your king safe and your pieces out quickly. Start with 5.O-O.","claude-senior"],"rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N2N2/PPPP2PP/R1BQKB1R b KQkq -":["Get ready to castle. 5...Bc5 is active, and 5...Be7 is solid.","claude-senior"],"rnbqkb1r/ppp2ppp/8/3pP3/4n3/2N2Q2/PPPP2PP/R1B1KBNR b KQkq -":["Support your knight with 5...f5, or develop with 5...Nc6.","claude-senior"],"rnbqkb1r/ppp3pp/8/3pPp2/4n3/2NP1Q2/PPP3PP/R1B1KBNR b KQkq -":["Trade knights with 6...Nxc3. Retreating with 6...Nc5 loses the d5 pawn.","claude-senior"]};
+/* COACH_TIPS_END */
+
 /* TASK_3760_DUO_UI_START */
 var duoPoints = 0, duoRemainingMs = 0, duoLastTickAt = 0, duoTimer = null, duoWasTraining = false;
 function duoIsTraining() { return typeof train !== 'undefined' && !!train; }
@@ -4529,6 +4535,22 @@ function duoSayLink(before, label, after, onClick) {
   bubble.appendChild(link);
   bubble.appendChild(document.createTextNode(after));
   return link;
+}
+// #3914: when the viewed position has a coach tip, the bubble shows it, signed by its author. Never while Train is on: a tip names
+// the move, which would give the drill's answer away. duoPraise is a capture's "+1 point!" text, kept in front of the tip.
+var coachTipKey = null, coachTipShown = false, duoPraise = '';
+var COACH_TIP_AUTHORS = { 'claude-senior': 'Claude', dot: 'Dot' };
+function coachTipUpdate(displayGame) {
+  var praise = duoPraise;
+  duoPraise = '';
+  if (!duoThemeOn || duoIsTraining()) { coachTipKey = null; coachTipShown = false; return; }
+  var key = samePositionKey(displayGame);
+  if (key === coachTipKey) return;  // the same position drawn again: leave any newer message alone
+  coachTipKey = key;
+  var entry = Object.prototype.hasOwnProperty.call(COACH_TIPS, key) ? COACH_TIPS[key] : null;
+  if (entry) duoSay((praise ? praise + ' ' : '') + entry[0] + ' \u2014 ' + (COACH_TIP_AUTHORS[entry[1]] || entry[1]));
+  else if (coachTipShown && !praise) duoSay("Let's play some chess!");  // the old tip is about a position that is no longer shown
+  coachTipShown = !!entry;
 }
 function duoResetRun() {
   duoPoints = 0; duoWasTraining = duoIsTraining(); duoRemainingMs = duoClockSync(0, false, duoWasTraining); duoLastTickAt = Date.now();
@@ -4585,7 +4607,8 @@ function duoOnPlayerMove(move, fenBefore) {
   if (pts > 0) {
     duoPoints += pts;
     duoRenderHud();
-    duoSay('+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.');
+    duoPraise = '+' + pts + (pts === 1 ? ' point' : ' points') + '! Nice capture.';
+    duoSay(duoPraise);
   }
 }
 function duoSetTheme(id) {
@@ -6887,6 +6910,7 @@ function animateMoveOnBoard(move) {
 */
 var secondaryTimer = null;
 function renderSecondary(displayGame) {
+  coachTipUpdate(displayGame);  // #3914
   renderMoveList();
   renderNavControls();
   if (analysisMode && (!train || trainPostGame())) scheduleEval(displayGame.fen());  // TASK_614: evaluate the VIEWED position, except during a drill (a finished spar game can be analysed)
