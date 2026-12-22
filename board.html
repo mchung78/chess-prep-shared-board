@@ -338,7 +338,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "5c6cd37 \u00b7 2026-12-22 04:25 UTC";
+var BOARD_BUILD = "85c996c \u00b7 2026-12-22 04:59 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4544,6 +4544,8 @@ function duoRenderHud() {
 var DUO_GREETING = "Let's play some chess!";
 var COACH_TIP_AUTHORS = { 'claude-senior': 'Claude', dot: 'Dot' };
 var duoBase = '', duoPraise = '', coachTipKey = null, coachTipTraining = false;
+// Whose move it is in a game is on the right already, so the bubble holds only the coach's hint, if any (Michael's feedback, 2026-12-21).
+function duoQuiet() { if (duoThemeOn) { duoBase = ''; duoPaint(); } }
 function duoSay(text) {
   if (!duoThemeOn || !text) return;
   duoBase = text;
@@ -4562,7 +4564,7 @@ var GAME_HINTS = [
   { id: 'rooks', text: 'Your rooks would like something to do. Where might a line open up?', when: function(f) { return f.move >= 9 && f.mine.rooksHome === 2 && f.mine.minorsHome <= 1; } },
   { id: 'myPasser', text: 'One of your pawns has a clear road ahead. Is it time to run, or does it need an escort?', when: function(f) { return f.mine.passed; } },
   { id: 'theirPasser', text: "One of your opponent's pawns has a clear road ahead. Who is keeping an eye on it?", when: function(f) { return f.theirs.passed; } },
-  { id: 'endgame', text: 'Few pieces are left, so kings can join in. Where would yours be most useful?', when: function(f) { return !f.queens && f.mine.pieces + f.theirs.pieces <= 20; } },
+  { id: 'endgame', text: 'Few pieces are left, so kings can join in. Where would yours be most useful?', when: function(f) { return f.kingMove && !f.queens && f.mine.pieces + f.theirs.pieces <= 20; } },
   { id: 'ahead', text: "You're ahead on material. Calm, simple chess is often the best way to keep it.", when: function(f) { return f.mine.total - f.theirs.total - Math.max(0, f.danger) >= 3; } },
   { id: 'behind', text: "You're behind on material, but there's still a game to play. How can you make life difficult?", when: function(f) { return f.theirs.total - f.mine.total - Math.max(0, f.chance) >= 3; } },
   { id: 'purpose', text: "Before you choose, ask what your opponent's last move was for.", when: function() { return true; } },
@@ -4607,7 +4609,8 @@ function gameHintFacts(g) {
   return { check: g.isCheck(), danger: mostToLose(me), chance: mostToLose(me === 'w' ? 'b' : 'w'), move: Number(g.fen().split(' ')[5]), queens: queens, mine: side[me], theirs: side[me === 'w' ? 'b' : 'w'] };
 }
 // `shown` maps a hint's id to the ply (here: twice the turn count) it was last shown at; `ply` is now. The same ply always gives the same hint.
-function pickGameHint(g, ply, shown) {
+// `kingMove`: Stockfish has a king move among its best (coachLook); the endgame hint needs it.
+function pickGameHint(g, ply, shown, kingMove) {
   var last = -Infinity, id;
   for (id in shown) {
     if (shown[id] > ply) delete shown[id];   // a move was taken back
@@ -4616,6 +4619,7 @@ function pickGameHint(g, ply, shown) {
   }
   if (g.isGameOver()) return null;
   var facts = gameHintFacts(g);
+  facts.kingMove = !!kingMove;
   if (facts.move > GAME_HINT_OPENING && ply - last < 2 * GAME_HINT_EVERY) return null;
   var options = GAME_HINTS.filter(function(h) { return facts.check ? h.id === 'check' : h.when(facts); });
   options.sort(function(a, b) { return (a.id in shown ? shown[a.id] : -1) - (b.id in shown ? shown[b.id] : -1); });
@@ -4687,7 +4691,7 @@ function coachSearch(fen, multiPv, depth, ms) {
     worker.postMessage('go depth ' + depth + ' movetime ' + ms);
   });
 }
-// The kind of moment `fen` is, or null.
+// What `fen` is like: { kind (see coachClassify, or null), kingMove (a king move is within 30 of the best) }, or null.
 async function coachLook(fen) {
   var g = new Chess(fen);
   if (g.isCheck()) return null;   // the check hint covers it
@@ -4696,10 +4700,11 @@ async function coachLook(fen) {
   var parts = fen.split(' ');
   parts[1] = parts[1] === 'w' ? 'b' : 'w'; parts[3] = '-';
   var pass = await coachSearch(parts.join(' '), 1, COACH_LOOK.threatDepth, COACH_LOOK.threatMs);
+  var kingMove = lines.some(function(l) { return lines[0].cp - l.cp <= 30 && g.get(l.uci.slice(0, 2)).type === 'k'; });
   var uci = lines[0].uci, threat = pass && pass.length ? pass[0] : null;
   var defends = coachDefends(g, uci, threat && { uci: threat.uci, mate: threat.mate > 0 }, lines[0].mate > 0);
   var played = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }), forcing = !!played.captured || g.isCheck();
-  return coachClassify(lines.map(function(l) { return l.cp; }), forcing, threat ? -threat.cp : null, defends);
+  return { kind: coachClassify(lines.map(function(l) { return l.cp; }), forcing, threat ? -threat.cp : null, defends), kingMove: kingMove };
 }
 // The hint for the player's position in Train or a game: '' until the look is done (showWithinMs at the latest), then the same text for as
 // long as this Train session lasts. One look at a time; only the newest position waits.
@@ -4708,20 +4713,21 @@ function coachHint() {
   if (Object.prototype.hasOwnProperty.call(h.texts, fen)) return h.texts[fen];
   if (h.waiting === fen) return '';
   h.waiting = fen;
-  function settle(kind) {
+  function settle(look) {
+    var kind = look && look.kind;
     if (Object.prototype.hasOwnProperty.call(h.texts, fen)) return;
     if (train !== t || game.fen() !== fen) { if (h.waiting === fen) h.waiting = null; return; }
     var early = game.moveNumber() <= GAME_HINT_OPENING, general;
     h.turn += 2;
     if (kind && (kind !== 'choice' || (t.spar && early))) h.texts[fen] = ENGINE_HINTS[kind][(h.turn / 2) % 2];
-    else { general = pickGameHint(game, h.turn, h.shown); h.texts[fen] = general ? general.text : ''; }
+    else { general = pickGameHint(game, h.turn, h.shown, look && look.kingMove); h.texts[fen] = general ? general.text : ''; }
     if (h.texts[fen] && !duoEl('duoBubbleLink')) duoPaint();
   }
   setTimeout(function() { settle(null); }, COACH_LOOK.showWithinMs);
   h.next = { fen: fen, settle: settle };
   if (!h.busy) (async function() {
     h.busy = true;
-    while (h.next && train === t && duoThemeOn) { var job = h.next; h.next = null; var kind = null; try { kind = await coachLook(job.fen); } catch (e) { /* a general hint instead */ } job.settle(kind); }
+    while (h.next && train === t && duoThemeOn) { var job = h.next; h.next = null; var look = null; try { look = await coachLook(job.fen); } catch (e) { /* a general hint instead */ } job.settle(look); }
     h.busy = false; h.next = null;
   })();
   return '';
@@ -4744,6 +4750,7 @@ function duoPaint() {
   if (!bubble || !duoThemeOn) return;
   var tip = coachTipText();
   bubble.textContent = !tip ? duoBase : duoBase && duoBase !== DUO_GREETING ? duoBase + ' ' + tip : tip;
+  duoEl('duoBubbleBox').style.visibility = bubble.textContent ? '' : 'hidden';   // nothing to say: no empty bubble, and nothing moves
 }
 // After a render. In free play a message is about one position, so the next position drops it; Train writes its own messages, and the
 // one that says why Train stopped stays until the position changes.
@@ -4764,6 +4771,7 @@ function duoSayLink(before, label, after, onClick) {
   if (!bubble || !duoThemeOn) return null;
   bubble.textContent = '';
   bubble.appendChild(document.createTextNode(before));
+  duoEl('duoBubbleBox').style.visibility = '';
   var link = document.createElement('button');
   link.type = 'button'; link.className = 'duoLink'; link.id = 'duoBubbleLink'; link.textContent = label;
   link.onclick = onClick;
@@ -7607,10 +7615,10 @@ function trainLineText() {
   return parts.length ? parts.join(' ') : 'start';
 }
 
-function setTrainMessage(message) {
+function setTrainMessage(message, quiet) {
   trainPanel.style.display = '';
   trainMessageEl.textContent = message;
-  duoSay(message);
+  if (quiet) duoQuiet(); else duoSay(message);
   if (train) trainStatsEl.textContent = trainStatsLine(train.stats);
 }
 
@@ -8676,11 +8684,11 @@ function sparStep(t) {
   if (result) return sparFinish(t, result);
   if (game.turn() === t.color) {
     t.busy = false;  // your move: unlock the pieces
-    setTrainMessage('Spar: your move.');
+    setTrainMessage('Spar: your move.', true);
     return;
   }
   t.busy = true;
-  setTrainMessage('Spar: opponent to move...');
+  setTrainMessage('Spar: opponent to move...', true);
   sparOpponentMove(t, t.lineId);
 }
 
