@@ -341,7 +341,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "c4d05c7 \u00b7 2026-12-22 19:12 UTC";
+var BOARD_BUILD = "2a82fa4 \u00b7 2026-12-22 20:39 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5559,7 +5559,7 @@ function buildViewGame() {
 }
 
 function goToPly(ply) {
-  if (train) return;  // #648: the trainer owns the board while it runs
+  if (train && !trainPostGame()) return;  // #648: the trainer owns the board while it runs; a finished spar game can be looked through (#4200)
   viewPly = clampViewPly(ply, game.history().length);
   selected = null;
   render();
@@ -7599,7 +7599,7 @@ function renderNavControls() {
   navBackBtn.disabled = (viewPly === 0);
   navForwardBtn.disabled = (viewPly === histLength);
   navLiveBtn.style.display = isAtLive() ? 'none' : '';
-  if (train) { navFirstBtn.disabled = navBackBtn.disabled = navForwardBtn.disabled = true; }  // #648
+  if (train && !trainPostGame()) { navFirstBtn.disabled = navBackBtn.disabled = navForwardBtn.disabled = true; }  // #648
   if (navStatusEl) {
     navStatusEl.textContent = isAtLive() ? '' : 'viewing move ' + viewPly + ' of ' + histLength;
   }
@@ -8484,6 +8484,7 @@ function trainNextLine(t) {
   coachForget(t);
 
   while (game.history().length > t.rootPly) game.undo();
+  viewPly = game.history().length;  // the finished game may have been left at an earlier move (#4200)
   t.gapPending = false;
   t.changeEndPly = 0;  // #830b: the post-change allowance belongs to the line that made the change
   trainChooseTarget(t);
@@ -9276,6 +9277,7 @@ function sparSyncNext() {
   if (!el) return;
   el.style.display = (train && train.spar && train.spar.ended && train.spar.waiting) ? '' : 'none';
   syncAnalysisAvailability();   // the finished game can be analysed while Next line is the only way on
+  renderNavControls();          // and looked through (#4200)
 }
 function sparNextLine() {
   var t = train;
