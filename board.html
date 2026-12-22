@@ -57,6 +57,10 @@ if(typeof module!=="undefined"&&module.exports){module.exports.Chess=globalThis.
   for the exact service this file already depends on - inlining it
   would bloat the file for no privacy or dependency benefit.
 -->
+<!-- #3983: the page arrives in pieces, and the browser would paint the bare panels in the default look before the script that sets the
+  theme and draws the board is here. Nothing shows until that script has drawn; it then removes this. If it never does, the page shows
+  after 5 seconds. -->
+<style id="bootHide">body > * { visibility:hidden; animation:bootShow 0s 5s forwards; } @keyframes bootShow { to { visibility:visible; } }</style>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
@@ -334,7 +338,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "9519adb \u00b7 2026-12-22 02:16 UTC";
+var BOARD_BUILD = "498f339 \u00b7 2026-12-22 02:47 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -10063,4 +10067,5 @@ fenInput.addEventListener('blur', function() { fenPastePending = false; if (fenD
 
 duoSetTheme(cachedBoardTheme());  // #3983: before the first paint
 render();
+document.getElementById('bootHide').remove();
 </script>
