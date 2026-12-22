@@ -341,7 +341,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "6df47ef \u00b7 2026-12-22 18:54 UTC";
+var BOARD_BUILD = "c4d05c7 \u00b7 2026-12-22 19:12 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4586,8 +4586,8 @@ function duoSay(text) {
 /* GAME_HINTS_START */
 // #3914: general hints for Train and games against agent-chess, for positions that have no tip of their own. Each hint has a
 // condition on the board and says what to think about, never a move, a square or which piece. In the first GAME_HINT_OPENING moves there
-// is one on every turn (Michael, 2026-12-21: "cover most moves"), later on every third; the one shown longest ago comes first.
-var GAME_HINT_OPENING = 10, GAME_HINT_EVERY = 3;
+// is one on every turn (Michael, 2026-12-21: "cover most moves"), later on every second (#3914, 2026-12-22); the one shown longest ago comes first.
+var GAME_HINT_OPENING = 10, GAME_HINT_EVERY = 2;
 var GAME_HINTS = [
   { id: 'check', text: "You're in check. Which reply also does something for your position?", when: function(f) { return f.check; } },
   { id: 'king', text: 'Your king is still in the middle. Is it comfortable there?', when: function(f) { return f.move >= 5 && f.queens && f.mine.kingHome; } },
