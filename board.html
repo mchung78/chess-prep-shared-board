@@ -341,7 +341,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "053d990 \u00b7 2026-12-22 06:32 UTC";
+var BOARD_BUILD = "6df47ef \u00b7 2026-12-22 18:54 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -435,12 +435,15 @@ function saveBoardUserSquare() {
   } catch (e) { /* storage blocked: the size lasts for this page only */ }
 }
 loadBoardUserSquare();
+// Below 700px the CSS hides the grip, so a saved size could not be undone there: the narrow layout always fits the window.
+var narrowBoardQuery = window.matchMedia ? window.matchMedia('(max-width: 699px)') : null;
+function activeUserSquare() { return narrowBoardQuery && narrowBoardQuery.matches ? null : boardUserSquare; }
 function resizeBoard() {
   if (!boardPanelEl || !boardEl) return;
   var layoutForSize = document.getElementById('boardLayout');
   // A chosen size lets the column grow to hold it (up to what the window allows); otherwise the automatic limit applies.
   if (layoutForSize) {
-    if (boardUserSquare) layoutForSize.style.setProperty('--board-col-max', (8 * boardUserSquare + 20) + 'px');
+    if (activeUserSquare()) layoutForSize.style.setProperty('--board-col-max', (8 * activeUserSquare() + 20) + 'px');
     else layoutForSize.style.removeProperty('--board-col-max');
   }
   var boardRect = boardEl.getBoundingClientRect();
@@ -451,7 +454,7 @@ function resizeBoard() {
   var tracks = parseFloat(getComputedStyle(boardEl).gridTemplateRows) * 8;
   var frame = tracks > 0 ? boardRect.height - tracks : 0;
   var availableHeight = window.innerHeight - boardRect.top - Math.ceil(below + frame);
-  var squareSize = calculateSquareSize(boardPanelEl.clientWidth, availableHeight, boardUserSquare);
+  var squareSize = calculateSquareSize(boardPanelEl.clientWidth, availableHeight, activeUserSquare());
   document.documentElement.style.setProperty('--square-size', squareSize + 'px');
   placeBoardResizeHandle();
 }
@@ -482,12 +485,13 @@ if (boardResizeHandleEl) {
     if (!boardDrag) return;
     boardDrag = null;
     boardResizeHandleEl.classList.remove('dragging');
-    if (boardUserSquare) boardUserSquare = Math.round(currentSquareSize());   // keep what actually fits
+    if (boardUserSquare) boardUserSquare = Math.max(BOARD_SQUARE_MIN, Math.round(currentSquareSize()));   // keep what actually fits, never less than a reload accepts
     saveBoardUserSquare();
     resizeBoard();
   };
   boardResizeHandleEl.addEventListener('pointerup', endBoardDrag);
   boardResizeHandleEl.addEventListener('pointercancel', endBoardDrag);
+  boardResizeHandleEl.addEventListener('lostpointercapture', endBoardDrag);   // without this a lost capture leaves the drag stuck to the pointer
   boardResizeHandleEl.addEventListener('dblclick', function() { boardUserSquare = null; saveBoardUserSquare(); resizeBoard(); });
   boardResizeHandleEl.addEventListener('keydown', function(e) {
     var step = e.shiftKey ? 16 : 4;
@@ -9257,7 +9261,7 @@ function sparFinish(t, result) {
   t.busy = true;
   var overText = sp.resignedBy === 'player' ? 'Spar over: you resigned; agent-chess wins.' : sp.resignedBy === 'engine' ? 'Spar over: agent-chess resigns; you win.' : sparResultText(result, sp.engineColor, t);
   setTrainMessage(overText + ' Press Next line to continue.');
-  // Theme 3 (#3878): in the speech bubble "Next line" is a blue link that does what the Next line button does.
+  // AgentChess theme (#3878): in the speech bubble "Next line" is a blue link that does what the Next line button does.
   duoSayLink(overText + ' Press ', 'Next line', ' to continue.', function() { sparNextLine(); });
   // Michael, 2026-11-15: the board waits here (no automatic next line) so the finished game can be looked at, copied or discussed.
   sp.waiting = true;
