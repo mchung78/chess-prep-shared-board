@@ -340,7 +340,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "ee3d156 \u00b7 2026-12-22 05:12 UTC";
+var BOARD_BUILD = "e7f65ff \u00b7 2026-12-22 05:14 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4553,15 +4553,14 @@ function duoRenderHud() {
   if (clk) { clk.textContent = duoClockText(duoRemainingMs); clk.classList.toggle('duoLow', duoWasTraining && duoRemainingMs <= 60000); clk.classList.toggle('duoIdle', !duoWasTraining); }
 }
 // The bubble holds a message (duoBase: Train's prompt, a capture's praise, ...) and after it the coach tip for the position on the
-// board (#3914), signed by its author. The tip never replaces the message, and it is drawn afresh with each new message or position.
+// board (#3914). The tip never replaces the message, and it is drawn afresh with each new message or position.
 var DUO_GREETING = "Let's play some chess!";
-var COACH_TIP_AUTHORS = { 'claude-senior': 'Claude', dot: 'Dot' };
 var duoBase = '', duoPraise = '', coachTipKey = null, coachTipTraining = false;
-// Whose move it is in a game is on the right already, so the bubble holds only the coach's hint, if any (Michael's feedback, 2026-12-21).
+// Whose move it is stands in the Train panel already, so the bubble leaves it out (Michael, 2026-12-21).
 function duoQuiet() { if (duoThemeOn) { duoBase = ''; duoPaint(); } }
 function duoSay(text) {
   if (!duoThemeOn || !text) return;
-  duoBase = text;
+  duoBase = text === 'Opponent to move...' ? '' : text.replace(/^Your move\. ?/, '');
   duoPaint();
 }
 /* GAME_HINTS_START */
@@ -4753,10 +4752,10 @@ function coachTipText() {
   if (!Object.prototype.hasOwnProperty.call(COACH_TIPS, key)) {
     if (!duoIsTraining() || (train.spar && train.spar.ended) || viewPly !== game.history().length || game.isGameOver()) return '';
     var hint = coachHint();
-    return hint ? hint + ' \u2014 Claude' : '';
+    return hint;
   }
   var entry = COACH_TIPS[key];
-  return entry[0] + ' \u2014 ' + (COACH_TIP_AUTHORS[entry[1]] || entry[1]);
+  return entry[0];
 }
 function duoPaint() {
   var bubble = duoEl('duoBubble');
