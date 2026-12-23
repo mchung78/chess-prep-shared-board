@@ -337,7 +337,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "d048a58 \u00b7 2026-12-23 02:54 UTC";
+var BOARD_BUILD = "bbaa584 \u00b7 2026-12-23 03:09 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -1979,7 +1979,7 @@ function repertoireStatsText(stats, firstColour) {
   Everything below is deterministic given (position, config, seed, memory).
 */
 var SPAR_CONFIG = {
-  version: 'agent-chess/0.5.0',
+  version: 'agent-chess/0.5.1',
   logVersion: 1,
   defaultOn: true,
   minGames: 10,            // Explorer hand-off: fewer games than this at the position
@@ -1990,7 +1990,7 @@ var SPAR_CONFIG = {
   // within epsilon of the best count as equivalent and a seeded pick among those gives variety.
   // Strength comes from the search budget (nodes, time), not from noise. A chosen move is
   // verified one ply deeper before it is played (verifyMargin), and dropped if that refutes it.
-  engine: { fastBoard: false, weights: null, terms: { rooks: true, pawns: true, passed: true, king: true, mobility: false, shield: false, pawnsPc1: false }, maxDepth: 8, capMs: 400, qDepth: 6, checkExtPly: 12, ttMax: 200000, deltaMargin: 200, lmrAfter: 4, rootWindow: 150, epsilon: 10, verifyMargin: 40, verifyShare: 0.7, verifyRounds: 4, pvs: false, rfp: 0 },
+  engine: { fastBoard: true, weights: null, terms: { rooks: true, pawns: true, passed: true, king: true, mobility: false, shield: false, pawnsPc1: false }, maxDepth: 8, capMs: 400, qDepth: 6, checkExtPly: 12, ttMax: 200000, deltaMargin: 200, lmrAfter: 4, rootWindow: 150, epsilon: 10, verifyMargin: 40, verifyShare: 0.7, verifyRounds: 4, pvs: false, rfp: 0 },
   memory: { maxGames: 200, maxPositions: 4000, perBlame: 80, maxBonus: 60, maxPenalty: 400, winCredit: 0.15, lossScale: 300,
     // v2, learned from Stockfish-labelled games: a move whose labelled regret is at least labelMinRegret is penalised by labelScale of it; the
     // labelled better move of that position gets betterShare of the regret it avoided (at most maxBetter).
