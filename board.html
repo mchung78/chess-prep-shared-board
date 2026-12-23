@@ -337,7 +337,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "eb949a2 \u00b7 2026-12-23 02:31 UTC";
+var BOARD_BUILD = "b0083f2 \u00b7 2026-12-23 02:45 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -7688,6 +7688,7 @@ document.getElementById('flipBtn').onclick = function() {
   render();
 };
 
+/* BOARD PART train-session.js - do not edit here: edit skills/chess-coach/board/train-session.js, then run node skills/chess-coach/scripts/build-board.js */
 /*
   #648 Train mode: the session. The pure rules are in the TASK_648_TRAIN
   block above; this part drives the board.
@@ -8510,6 +8511,8 @@ function trainNextLine(t) {
   trainStep();
 }
 
+/* BOARD PART END train-session.js */
+/* BOARD PART spar-game.js - do not edit here: edit skills/chess-coach/board/spar-game.js, then run node skills/chess-coach/scripts/build-board.js */
 /*
   #1918 Spar mode: the session. The pure rules and the engine are in the TASK_1918_SPAR block.
   When a Train line ends (and the game is not over) the same private game goes on: you play
@@ -9307,6 +9310,8 @@ var sparNextBtn = document.getElementById('sparNextBtn');
 if (sparNextBtn) sparNextBtn.onclick = function() { sparNextLine(); };
 
 
+/* BOARD PART END spar-game.js */
+/* BOARD PART train-moves.js - do not edit here: edit skills/chess-coach/board/train-moves.js, then run node skills/chess-coach/scripts/build-board.js */
 /*
   #1144: when a line ends and nothing actionable is due for the side being trained,
   stop and ask once per side per Train session: pull 25 more deferred due moves,
@@ -9621,6 +9626,8 @@ trainBtn.onclick = function() {
   }
 };
 
+/* BOARD PART END train-moves.js */
+/* BOARD PART player-games.js - do not edit here: edit skills/chess-coach/board/player-games.js, then run node skills/chess-coach/scripts/build-board.js */
 /*
   #668: the Lichess game-mistake sync. The pure rules are in the
   TASK_668_GAME_MISTAKES block; this part fetches the recent games, measures
@@ -10300,6 +10307,7 @@ function trainGameMistakeNote(t) {
 
 updateLinkLichessUI();
 
+/* BOARD PART END player-games.js */
 /*
   TASK_646: the FEN field imports and exports itself. It always shows the
   FEN of the viewed position (export: focusing selects it all, so the
