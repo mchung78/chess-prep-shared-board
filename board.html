@@ -128,20 +128,20 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 #duoBubble .duoLink:hover, #duoBubble .duoLink:focus-visible { color:#1899d6; }
 #duoBubbleBox::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
-body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px #e9edf0, 0 7px 0 3px #e9edf0; }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
+body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px var(--board-frame, #e9edf0), 0 7px 0 3px var(--board-frame, #e9edf0); }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
 /* The coordinates stay (they were never hidden: the inline display:flex beats a plain rule). The frame is a box-shadow that
    reaches 3px to the sides and 10px below the board, so the labels are moved clear of it instead of sitting under it (the file letters by a visual offset, which costs no layout height). */
 body.duoTheme #ranks { margin-right:9px !important; }
 body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, so the layout height (and the board size in a short window) matches the default theme */
-#duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#d7ffb8; color:#58a700; box-shadow:0 -2px 0 rgba(0,0,0,.04); }
+#duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#202f35; color:#79b933; }  /* dark, like Duolingo's (Michael, 2026-12-22, #4396) */
 #duoBanner[hidden] { display:none; }
-#duoBanner.duoLoss { background:#ffdfe0; color:#ea2b2b; }
-#duoBanner.duoDraw { background:#e5e5e5; color:#4b4b4b; }
-#duoBannerBadge { flex:0 0 64px; width:64px; height:64px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:900; }
+#duoBanner.duoLoss { color:#ff7b7b; }
+#duoBanner.duoDraw { color:#c5d6e2; }
+#duoBannerBadge { flex:0 0 64px; width:64px; height:64px; border-radius:50%; background:#131f24; display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:900; }
 #duoBannerText { flex:1 1 auto; font-size:26px; font-weight:800; }
-#duoContinueBtn { padding:14px 34px; border:0; border-bottom:4px solid #58a700; border-radius:16px; background:#58cc02; color:#fff; font-size:16px; font-weight:800; letter-spacing:.05em; cursor:pointer; }
-#duoBanner.duoLoss #duoContinueBtn { background:#ff4b4b; border-bottom-color:#ea2b2b; }
-#duoBanner.duoDraw #duoContinueBtn { background:#8fa3ad; border-bottom-color:#6b7e88; }
+#duoContinueBtn { padding:14px 34px; border:0; border-bottom:4px solid #79b933; border-radius:16px; background:#93d333; color:#131f24; font-size:16px; font-weight:800; letter-spacing:.05em; cursor:pointer; }
+#duoBanner.duoLoss #duoContinueBtn { background:#ff7b7b; border-bottom-color:#d95a5a; }
+#duoBanner.duoDraw #duoContinueBtn { background:#c5d6e2; border-bottom-color:#8fa3ad; }
 
 #leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; }
 #sidePanel { grid-area:right; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
@@ -337,7 +337,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "27493a6 \u00b7 2026-12-23 04:57 UTC";
+var BOARD_BUILD = "b9e349d \u00b7 2026-12-23 05:12 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4234,6 +4234,8 @@ var PIECE_SVG = {
 var DUO_CLOCK_MS = 20 * 60 * 1000;          // one simple 20-minute clock
 var DUO_PIECE_CP = { p: 100, n: 300, b: 300, r: 500, q: 900 };
 var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224, 130, 0.65)' };
+// The AgentChess board: dark squares (Michael, 2026-12-22)
+var AGENT_COLORS = { light: '#23353b', dark: '#131f24', highlight: 'rgba(241, 173, 115, 0.25)', frame: '#23353b' };
 var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
 var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = AgentChess)
 var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces)
@@ -4424,7 +4426,7 @@ var DUO_PIECE_SVG = duoBuildPieces();
 // king's tall cross) with a Duolingo-style soft finish: a cylinder gradient, a
 // tinted rounded outline, faint white sheen shapes (20%) and a ground
 // shadow, and a small light in the knight's eye (Michael 2026-12-22, #4367). White side is
-// pale blue-grey, black side charcoal. The gradient id "a" is rewritten per
+// pale blue-grey, black side blue with a light outline, for the dark squares (#4396). The gradient id "a" is rewritten per
 // instance by pieceSvg(), like the Lichess set's. Markers: class="d" an interior
 // line, class="h" a sheen, class="k" a dark inset.
 function duoBuildHybridPieces() {
@@ -4477,7 +4479,7 @@ function duoBuildHybridPieces() {
   };
   var look = {
     w: { stops: ['#f2f6f9', '#dae3ea', '#b3c3d0'], rim: '#7a90a2', line: '#7a90a2', lineOp: '.8', hlOp: '.2', ink: '#52677a', slit: '#52677a', shadow: '.2' },
-    b: { stops: ['#83888e', '#5c6065', '#35383c'], rim: '#1d2023', line: '#dfe3e7', lineOp: '.62', hlOp: '.2', ink: '#1d2023', slit: '#dfe3e7', shadow: '.26' }
+    b: { stops: ['#577989', '#3e5865', '#2f4550'], rim: '#7fa0aa', line: '#7fa0aa', lineOp: '.8', hlOp: '.2', ink: '#131f24', slit: '#7fa0aa', shadow: '.4' }
   };
   var out = {};
   ['w', 'b'].forEach(function(side) {
@@ -4965,9 +4967,10 @@ function duoSetTheme(id) {
   var wasOn = duoThemeOn;
   duoThemeId = id;
   duoThemeOn = on;
-  var c = on ? DUO_COLORS : LICHESS_COLORS;
+  var c = id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
   LIGHT_SQUARE = c.light; DARK_SQUARE = c.dark; HIGHLIGHT_COLOR = c.highlight;
   document.body.classList.toggle('duoTheme', on);
+  document.body.style.setProperty('--board-frame', c.frame || '');
   var header = duoEl('duoHeader');
   if (header) header.hidden = !on;
   if (!on) duoUpdateBanner();
@@ -5371,6 +5374,8 @@ function snapGhostToSquare(ghost, sq) {
 var boardArrows = [];       // [{ from, to, color, fen }] (a circle has from === to)
 var arrowDrag = null;       // { from, to, color, fen, startX, startY, moved } while the right button is down
 var ARROW_COLORS = { green: 'rgb(21, 120, 27)', red: 'rgb(180, 30, 30)', blue: 'rgb(30, 90, 190)', gold: 'rgb(212, 160, 20)' };
+var ARROW_COLORS_DARK = { green: 'rgb(90, 210, 90)', red: 'rgb(255, 125, 125)', blue: 'rgb(110, 170, 255)', gold: 'rgb(230, 180, 50)' };  // for the dark AgentChess squares (#4396)
+function arrowColor(name) { return (duoThemeId === 2 ? ARROW_COLORS_DARK : ARROW_COLORS)[name]; }
 function arrowColorName(ev) { return ev.ctrlKey ? 'red' : ev.altKey ? 'blue' : ev.shiftKey ? 'gold' : 'green'; }
 function arrowGeometry(from, to) {
   var a = boardEl.querySelector('[data-square="' + from + '"]'), b = boardEl.querySelector('[data-square="' + to + '"]');
@@ -5422,7 +5427,7 @@ function drawBoardArrow(fen) {
       circle.setAttribute('cy', cell.offsetTop + size / 2);
       circle.setAttribute('r', size * 0.38);
       circle.setAttribute('fill', 'none');
-      circle.setAttribute('stroke', ARROW_COLORS[sh.circle.color]);
+      circle.setAttribute('stroke', arrowColor(sh.circle.color));
       circle.setAttribute('stroke-width', size * 0.11);
       circle.setAttribute('stroke-opacity', '0.85');
       svg.appendChild(circle);
@@ -5434,7 +5439,7 @@ function drawBoardArrow(fen) {
     poly.setAttribute('data-to', sh.arrow.to);
     poly.setAttribute('data-color', sh.arrow.color);
     poly.setAttribute('points', sh.points);
-    poly.setAttribute('fill', ARROW_COLORS[sh.arrow.color]);
+    poly.setAttribute('fill', arrowColor(sh.arrow.color));
     poly.setAttribute('fill-opacity', '0.75');
     svg.appendChild(poly);
   });
