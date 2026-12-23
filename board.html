@@ -195,6 +195,14 @@ body[data-board-theme="battle"] { --bg-secondary:#1a2023; --border-strong:#3b464
   & #duoBanner:not(.duoLoss, .duoDraw) #duoContinueBtn { border-bottom-color:#b37d18; background:var(--battle); }
 }
 
+html:has(body[data-board-night]) { background-color:#070c09; }
+body[data-board-night] { --bg-secondary:#121a15; --border-strong:#2f4236; --battle:#66e08a;
+  & :where(button[aria-pressed="true"]) { background:#173d25; color:#a3f3ba; }
+  & :where(#trainBtn:not([aria-pressed="true"])) { border-color:#a3f3ba; }
+  & :where(#trainBtn:not([aria-pressed="true"])):hover:enabled { background:#a3f3ba; }
+  & #duoBanner { background:#121a15; }
+  & #duoBanner:not(.duoLoss, .duoDraw) #duoContinueBtn { border-bottom-color:#3d9a5a; }
+}
 #battleFeed h2 { display:flex; justify-content:space-between; margin:0 0 6px; font-size:12px; letter-spacing:.12em; }
 #battleFeed h2 span, #battleFeed i, #battleFeed li > span + span { color:#ffd36b; font-style:normal; }
 #battleFeed ol { list-style:none; margin:0; padding:0; font-size:12px; line-height:1.8; color:var(--text-secondary, #aaa); }
@@ -410,7 +418,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-events \u00b7 0dc5b7c \u00b7 2026-12-23 19:58 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-night \u00b7 4c87108 \u00b7 2026-12-23 20:12 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4311,10 +4319,11 @@ var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224,
 var AGENT_COLORS = { light: '#23353b', dark: '#131f24', highlight: 'rgba(241, 173, 115, 0.25)', frame: '#23353b' };
 // The Battle-Zone board: sand and olive (#4457)
 var BATTLE_COLORS = { light: '#b7a888', dark: '#6d6b50', highlight: 'rgba(255, 170, 40, 0.45)', frame: '#262e31' };
+var BATTLE_NIGHT_COLORS = { light: '#4b6653', dark: '#263a2d', highlight: 'rgba(102, 224, 138, 0.34)', frame: '#1b231e' };
 var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
 var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = AgentChess, 3 = Battle-Zone)
-var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces), 3 Battle-Zone (military units)
-var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'];
+var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces), 3 Battle-Zone (military units), 4 the same at night
+var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone', 'Battle-Zone Night'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
@@ -4742,7 +4751,7 @@ var BATTLE_ROBOT_SVG = DUO_ROBOT_SVG.replace('</svg>',
 var pieceSvgUid = 0;
 function pieceSvg(piece) {
   var key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
-  var raw = (duoThemeOn ? (duoThemeId === 3 ? BATTLE_PIECE_SVG : duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
+  var raw = (duoThemeOn ? (duoThemeId >= 3 ? BATTLE_PIECE_SVG : duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
   if (!raw) return '';
   pieceSvgUid += 1;
   var uid = 'pg' + pieceSvgUid;
@@ -5148,7 +5157,7 @@ function duoUpdateBanner() {
   duoBannerKey = key;
   banner.className = end.kind === 'loss' ? 'duoLoss' : end.kind === 'draw' ? 'duoDraw' : '';
   duoEl('duoBannerBadge').textContent = end.kind === 'loss' ? '\u2715' : end.kind === 'draw' ? '=' : '\u2713';
-  duoEl('duoBannerText').textContent = duoThemeId === 3 ? BATTLE_END_TITLES[end.kind] : end.title;
+  duoEl('duoBannerText').textContent = duoThemeId >= 3 ? BATTLE_END_TITLES[end.kind] : end.title;
   banner.hidden = false;
   duoSay(end.say);
 }
@@ -5166,22 +5175,23 @@ function duoOnPlayerMove(move, fenBefore) {
   }
 }
 function duoSetTheme(id) {
-  id = id === 1 || id === 2 || id === 3 ? id : 0;
+  id = id === 1 || id === 2 || id === 3 || id === 4 ? id : 0;
   if (id === duoThemeId) return;
   var on = id > 0;
   var wasOn = duoThemeOn;
   duoThemeId = id;
   duoThemeOn = on;
-  var c = id === 3 ? BATTLE_COLORS : id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
+  var c = id === 4 ? BATTLE_NIGHT_COLORS : id === 3 ? BATTLE_COLORS : id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
   LIGHT_SQUARE = c.light; DARK_SQUARE = c.dark; HIGHLIGHT_COLOR = c.highlight;
   document.body.classList.toggle('duoTheme', on);
   document.body.style.setProperty('--board-frame', c.frame || '');
-  if (id === 3) document.body.dataset.boardTheme = 'battle'; else delete document.body.dataset.boardTheme;
+  if (id >= 3) document.body.dataset.boardTheme = 'battle'; else delete document.body.dataset.boardTheme;
+  if (id === 4) document.body.dataset.boardNight = 'true'; else delete document.body.dataset.boardNight;
   var header = duoEl('duoHeader');
   if (header) header.hidden = !on;
   if (!on) duoUpdateBanner();
   var robot = duoEl('duoRobot');
-  if (on && robot) robot.innerHTML = id === 3 ? BATTLE_ROBOT_SVG : DUO_ROBOT_SVG;
+  if (on && robot) robot.innerHTML = id >= 3 ? BATTLE_ROBOT_SVG : DUO_ROBOT_SVG;
   if (on && !wasOn) {
     duoResetRun();
     duoSay(DUO_GREETING);
@@ -5253,9 +5263,9 @@ function battleSight(x, y, r) {
   return '<path class="bzSpot" d="M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0M' + x + ' ' + (y - r - 5) + 'v9M' + x + ' ' + (y + r + 5) + 'v-9M' + (x - r - 5) + ' ' + y + 'h9M' + (x + r + 5) + ' ' + y + 'h-9" fill="none" stroke="#ffd23c" stroke-width="2.6"/>';
 }
 // What marks a square the picked unit may go to: arrows on a free one, the red corners and the weak spot on a target (type: the unit there).
-function battleTargetSvg(type) {
+function battleTargetSvg(type, plain) {   // plain: a target without a weak spot, when no effects are shown
   var w = type ? battleWeakSpot(type) : null;
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">' + (type ? battleLock(50, 50, 44) + battleSight(battleN(w[0] * 100), battleN(w[1] * 100), 11)
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">' + (type ? battleLock(50, 50, 44) + (plain ? '' : battleSight(battleN(w[0] * 100), battleN(w[1] * 100), 11))
     : '<path d="M35 56L50 41L65 56M35 70L50 55L65 70" fill="none" stroke="#14181a" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M35 56L50 41L65 56M35 70L50 55L65 70" fill="none" stroke="#35d6ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>') + '</svg>';
 }
 // One moment of a capture. type: the capturing unit; A, B: the centres of its old and new square; t: 0 to 1; head: null, or { type, color } of
@@ -5377,7 +5387,8 @@ var battleSeenFen = null;     // the position of the last board drawing: one mov
 var battleFlipped = null;     // the side of the board shown at the last drawing
 var battleAim = null;         // { from, to, head, miss (null, or where the shot goes), dropped }: how the player made the move that is being played
 var battleRuns = [];          // running scenes; only the newest still moves units, older ones fade out
-function battleOn() { return duoThemeId === 3; }
+function battleOn() { return duoThemeId >= 3; }
+function battleShows() { return battleOn() && battleEffects > 0 && !prefersReducedMotion(); }   // else there is nothing to aim for either
 
 function battleRemoveUnits(run) {
   if (!run.units) return;
@@ -5401,7 +5412,7 @@ function battleUnit(layer, piece, centre) {
 function battleStart(move, aim) {
   var run = { move: move, flipped: flipped, start: performance.now(), skip: 0, ms: BATTLE_CAPTURE_MS, units: true, miss: null, dropped: !!(aim && aim.dropped) }, taken = capturedPieceSquare(move);
   run.type = move.piece.toUpperCase(); run.from = battleCentre(move.from); run.to = battleCentre(move.to); run.hitAt = battleCentre(taken);
-  if (aim && aim.head) battleHeads[move.after] = true;
+  battleHeads[move.after] = !!(aim && aim.head);
   run.head = aim && aim.head ? { type: move.captured.toUpperCase(), color: move.color === 'w' ? 'b' : 'w' } : null;
   if (aim ? aim.miss : battleAutoMiss(run.from, run.hitAt, game.history().length)) {
     run.off = aim ? aim.miss : [run.to[0] < 400 ? 48 : -48, 26];
@@ -5434,7 +5445,7 @@ function battleFrame(run) {
     run.unit.style.transform = 'translate(' + battleN(s.dx + (run.to[0] - run.hitAt[0]) * ep) + '%,' + battleN(s.dy + (run.to[1] - run.hitAt[1]) * ep - s.lift * 14) + '%) scale(' + (s.mirror ? -1 : 1) * (1 + 0.14 * s.lift) + ',' + (1 + 0.14 * s.lift) + ')';
     if (run.gun) run.gun.style.transform = 'rotate(' + battleN(s.gun) + 'deg)';
     run.victim.style.visibility = s.target ? '' : 'hidden';
-    if (battleEffects === 2) boardEl.style.transform = s.shake > 0.3 ? 'translate(' + battleN(Math.sin(t * 160) * s.shake) + 'px,' + battleN(Math.cos(t * 130) * s.shake) + 'px)' : '';
+    boardEl.style.transform = battleEffects === 2 && s.shake > 0.3 ? 'translate(' + battleN(Math.sin(t * 160) * s.shake) + 'px,' + battleN(Math.cos(t * 130) * s.shake) + 'px)' : '';
   }
   requestAnimationFrame(function() { battleFrame(run); });
 }
@@ -5448,16 +5459,17 @@ function battleSettle(run) {
 function battleAfterRender(displayGame) {
   var fen = displayGame.fen(), before = battleSeenFen;
   battleSeenFen = isAtLive() ? fen : null;   // coming back from an earlier position is no new move
-  if (!battleOn() || !battleEffects || !isAtLive() || prefersReducedMotion() || document.hidden) { battleStopAll(); return; }
+  var aimed = battleAim; battleAim = null;   // it belongs to the move being drawn now, or to one that was refused
+  if (!game.history().length) battleHeads = {};   // a new game
+  if (!battleShows() || !isAtLive() || document.hidden) { battleStopAll(); return; }
   if (battleFlipped !== flipped) { battleFlipped = flipped; battleStopAll(); }
   if (fen !== before) {
     var last = before && game.history().length ? game.history({ verbose: true }).pop() : null;
     if (last && last.before === before && last.after === fen) {
       battleRuns.forEach(battleSettle); battleStopEvents();
-      var aim = battleAim && battleAim.from === last.from && battleAim.to === last.to ? battleAim : null;
-      battleAim = null;
+      var aim = aimed && aimed.from === last.from && aimed.to === last.to ? aimed : null;
       if (last.captured) battleStart(last, aim);
-      battleStartEvents(last, displayGame);
+      battleStartEvents(last, displayGame, battleRuns.some(function(r) { return r.move === last && r.miss; }));
     } else battleStopAll();
   }
   battleRuns.forEach(function(run) {
@@ -5482,12 +5494,12 @@ function battlePointer(sq, ev) {
 }
 // The player is about to make a move, by a click or by dropping the piece: remember how. It never changes the move.
 function battleTakeAim(from, to, ev, dropped) {
-  var p = battleOn() ? battlePointer(to, ev) : null;
+  var p = battleShows() ? battlePointer(to, ev) : null;
   battleAim = p ? { from: from, to: to, head: p.shot === 'head', miss: p.off || null, dropped: dropped } : null;
 }
 // The sight turns gold while the pointer is on the weak spot of a target, and pale while a click would miss it.
 document.addEventListener('mousemove', function(ev) {
-  if (!battleOn()) return;
+  if (!battleShows()) return;
   var targets = boardEl.querySelectorAll('[data-battle-target]');
   if (!targets.length) return;
   var sq = squareAtPoint(ev.clientX, ev.clientY);
@@ -5501,9 +5513,9 @@ document.addEventListener('mousemove', function(ev) {
 var BATTLE_UNIT_NAMES = { p: 'RIFLEMAN', n: 'HELICOPTER', b: 'SNIPER', r: 'TANK', q: 'JET', k: 'COMMANDER' };
 var BATTLE_EVENT_MS = { dust: 420, castle: 600, promotion: 800, check: 700, mate: 1300 };
 var BATTLE_CRATE_OPEN = 0.68;   // the share of the promotion scene at which the crate opens and the new unit stands there
-// What a move shows besides a capture, with the delay in ms: a check is announced when the shot has arrived.
-function battleEventsOf(move, mate, check) {
-  var list = [], wait = move.captured ? 450 : 0;
+// What a move shows besides a capture, with the delay in ms: a check is announced when the target is down, after a miss that is later.
+function battleEventsOf(move, mate, check, missed) {
+  var list = [], wait = !move.captured ? 0 : missed ? 750 : 450;
   if (/[kq]/.test(move.flags)) list.push({ kind: 'castle', wait: 0 });
   else if (move.promotion) list.push({ kind: 'promotion', wait: wait });
   else if (!move.captured) list.push({ kind: 'dust', wait: 0 });
@@ -5546,6 +5558,7 @@ function battleEventScene(kind, A, B, t) {
 }
 // The rows of the battle feed, newest first: every capture up to the position shown. `points` is seen from `side`.
 function battleFeedRows(moves, side, heads) {
+  // after a promotion the pawn is named: it made the capture
   var value = { p: 1, n: 3, b: 3, r: 5, q: 9 }, rows = [];
   moves.forEach(function(m) {
     if (m.captured) rows.unshift({ by: m.color, unit: BATTLE_UNIT_NAMES[m.piece], target: BATTLE_UNIT_NAMES[m.captured], points: (m.color === side ? 1 : -1) * value[m.captured], head: !!heads[m.after] });
@@ -5556,7 +5569,7 @@ function battleFeedRows(moves, side, heads) {
 
 var BATTLE_FEED_ROWS = 5;
 var battleNotes = [];         // running events; the next move ends them
-var battleHeads = {};         // positions reached by a headshot, for the feed; kept until the page is reloaded
+var battleHeads = {};         // positions reached by a headshot, for the feed; kept until a new game or a reload
 var battleIdleTimer = null;
 
 function battleHideNew(note, hide) {   // a promoted unit steps out of its crate
@@ -5574,8 +5587,8 @@ function battleNoteFrame(note) {
   if (note.hides && t >= BATTLE_CRATE_OPEN) { note.hides = false; battleHideNew(note, false); }
   requestAnimationFrame(function() { battleNoteFrame(note); });
 }
-function battleStartEvents(move, displayGame) {
-  battleEventsOf(move, displayGame.isCheckmate(), displayGame.isCheck()).forEach(function(event) {
+function battleStartEvents(move, displayGame, missed) {
+  battleEventsOf(move, displayGame.isCheckmate(), displayGame.isCheck(), missed).forEach(function(event) {
     var sq = move.to, layer = document.createElement('div');
     if (event.kind === 'check' || event.kind === 'mate') sq = displayGame.findPiece({ type: 'k', color: displayGame.turn() })[0];
     layer.className = 'battleLayer battleNote'; layer.dataset.event = event.kind; layer.setAttribute('aria-hidden', 'true');
@@ -5589,13 +5602,13 @@ function battleStartEvents(move, displayGame) {
 function battleHideCrated() { battleNotes.forEach(function(note) { if (note.hides) battleHideNew(note, true); }); }   // after a redraw
 
 // Idle: every 4 to 7 seconds one unit looks around. Only with full effects, in a visible tab, and not while a piece is picked.
-function battleIdleOn() { return battleOn() && battleEffects === 2 && !prefersReducedMotion() && !document.hidden; }
+function battleIdleOn() { return battleShows() && battleEffects === 2 && !document.hidden; }
 function battleIdle() {
   battleIdleTimer = null;
   if (!battleIdleOn()) return;   // the next drawing of the board starts it again
   var units = boardEl.querySelectorAll('[data-square] > span[data-from-square] svg');
   boardEl.querySelectorAll('.battleIdle').forEach(function(el) { el.classList.remove('battleIdle'); });
-  if (units.length && !selected && !battleRuns.length) units[Math.floor(Math.random() * units.length)].classList.add('battleIdle');
+  if (units.length && !selected && !battleRuns.length && !battleNotes.length) units[Math.floor(Math.random() * units.length)].classList.add('battleIdle');
   battleIdleStart();
 }
 function battleIdleStart() { if (!battleIdleTimer && battleIdleOn()) battleIdleTimer = setTimeout(battleIdle, 4000 + Math.random() * 3000); }
@@ -6002,7 +6015,7 @@ var arrowDrag = null;       // { from, to, color, fen, startX, startY, moved } w
 var ARROW_COLORS = { green: 'rgb(21, 120, 27)', red: 'rgb(180, 30, 30)', blue: 'rgb(30, 90, 190)', gold: 'rgb(212, 160, 20)' };
 var ARROW_COLORS_DARK = { green: 'rgb(90, 210, 90)', red: 'rgb(255, 125, 125)', blue: 'rgb(110, 170, 255)', gold: 'rgb(230, 180, 50)' };  // for the dark AgentChess squares (#4396)
 var ARROW_COLORS_BATTLE = { green: 'rgb(0, 62, 14)', red: 'rgb(122, 0, 0)', blue: 'rgb(0, 30, 130)', gold: 'rgb(255, 232, 130)' };  // for sand and olive (#4457)
-function arrowColor(name) { return (duoThemeId === 3 ? ARROW_COLORS_BATTLE : duoThemeId === 2 ? ARROW_COLORS_DARK : ARROW_COLORS)[name]; }
+function arrowColor(name) { return (duoThemeId === 4 ? ARROW_COLORS_DARK : duoThemeId === 3 ? ARROW_COLORS_BATTLE : duoThemeId === 2 ? ARROW_COLORS_DARK : ARROW_COLORS)[name]; }
 function arrowColorName(ev) { return ev.ctrlKey ? 'red' : ev.altKey ? 'blue' : ev.shiftKey ? 'gold' : 'green'; }
 function arrowGeometry(from, to) {
   var a = boardEl.querySelector('[data-square="' + from + '"]'), b = boardEl.querySelector('[data-square="' + to + '"]');
@@ -6243,10 +6256,10 @@ var USER_SETTINGS = [
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
   { key: 'agentResigns', label: 'Agent-chess may resign', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train, spar games: when agent-chess is hopelessly behind for three moves in a row it resigns. Turn this off to always play on until checkmate or a draw.' },
-  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 3, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'],
-    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Battle-Zone turns the pieces into modern military units on sand and olive. Lichess is the default look.' },
+  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 4, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone', 'Battle-Zone Night'],
+    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Battle-Zone turns the pieces into modern military units on sand and olive; Battle-Zone Night is the same on dark green. Lichess is the default look.' },
   { key: 'battleEffects', label: 'Battle effects', unit: 'choice', min: 0, max: 2, def: 2, kind: 'choice', choices: ['Off', 'Light', 'Full'],
-    hint: 'Battle-Zone theme: units aim and fire when they capture, a click on the glowing weak spot of a target is a headshot, and a click beside the unit misses first. Light leaves out the shaking. Your next move never waits for an effect. When your system asks for less motion, there are none.' }
+    hint: 'Battle-Zone theme: units aim and fire when they capture, a click on the glowing weak spot of a target is a headshot, and a click beside the unit misses first. Light leaves out the shaking and the idle movement. Your next move never waits for an effect. When your system asks for less motion, there are none.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
@@ -6973,8 +6986,10 @@ function applyUserSettings(values) {
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
   sparAgentResigns = values.agentResigns !== 0;
+  var effectsChanged = battleEffects !== values.battleEffects;
   battleEffects = values.battleEffects;
   duoSetTheme(values.boardTheme);
+  if (effectsChanged && battleOn()) renderBoard();  // #4457: ends a running scene, and draws the targets with or without a weak spot
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
   renderRepertoireStats();
@@ -7223,7 +7238,7 @@ function closeSettingsDialog() {
 // setting still decides: it replaces this as soon as it loads. Signing out forgets it.
 var THEME_CACHE_KEY = 'chessPrepBoard.boardTheme';
 function cachedBoardTheme() {
-  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 || id === 3 ? id : 0; } catch (e) { return 0; }
+  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 || id === 3 || id === 4 ? id : 0; } catch (e) { return 0; }
 }
 function cacheBoardTheme(id) {
   try { if (id) localStorage.setItem(THEME_CACHE_KEY, String(id)); else localStorage.removeItem(THEME_CACHE_KEY); } catch (e) { /* the next refresh starts with the default theme */ }
@@ -8070,7 +8085,7 @@ function renderBoard() {
       if (battleOn()) {  // #4457: arrows, or a target with its weak spot
         var hit = displayGame.get(moves[i].to);
         marker.style.cssText = 'position:absolute; inset:0; pointer-events:none;';
-        marker.innerHTML = battleTargetSvg(hit ? hit.type.toUpperCase() : null);
+        marker.innerHTML = battleTargetSvg(hit ? hit.type.toUpperCase() : null, !battleShows());
         if (hit) marker.dataset.battleTarget = hit.type;
       } else if (moves[i].flags.indexOf('c') !== -1 || moves[i].flags.indexOf('e') !== -1) {
         marker.style.position = 'absolute';
