@@ -245,13 +245,9 @@ Analysis
 </details>
 <details id="gamesPanel" class="panelCard" style="display:none; font-size:13px;">
 <summary style="cursor:pointer; color:var(--text-secondary, #aaa);">Games <span id="gamesCount"></span></summary>
-<p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);">Your Lichess and Agent-Chess games, newest first; the last 7 days come first. Click one to load it; the current game is kept in History. <span id="gamesFilter" role="group" aria-label="Show games from"><button type="button" data-filter="all">All</button> <button type="button" data-filter="lichess">Lichess</button> <button type="button" data-filter="agent">Agent-Chess</button></span> <a href="#" id="gamesRefresh">Refresh Lichess</a><span id="gamesDays" hidden>90</span></p>
+<p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);"><span id="gamesHelp">Your Lichess and Agent-Chess games, newest first; the last 7 days come first. Click one to load it; the current game is kept in History.</span><span id="historyHelp" hidden>Lines cleared from the shared board in the last 90 days. Click one to load it; the current game is kept here too.</span> <span id="gamesFilter" role="group" aria-label="Show games from"><button type="button" data-filter="all">All</button> <button type="button" data-filter="lichess">Lichess</button> <button type="button" data-filter="agent">Agent-Chess</button> <button type="button" data-filter="lines" title="Lines cleared from the shared board">History <span id="historyCount"></span></button></span> <a href="#" id="gamesRefresh">Refresh Lichess</a><span id="gamesDays" hidden>90</span></p>
 <ol id="gamesList" style="list-style:none; padding:0; margin:0; max-height:200px; overflow-y:auto;"></ol>
-</details>
-<details id="historyPanel" class="panelCard" style="display:none; font-size:13px;">
-<summary style="cursor:pointer; color:var(--text-secondary, #aaa);">History <span id="historyCount"></span></summary>
-<p style="margin:4px 0; font-size:12px; color:var(--text-secondary, #aaa);">Lines cleared from the shared board in the last 90 days. Click one to load it; the current game is kept here too.</p>
-<ol id="historyList" style="list-style:none; padding:0; margin:0; max-height:200px; overflow-y:auto;"></ol>
+<ol id="historyList" hidden style="list-style:none; padding:0; margin:0; max-height:200px; overflow-y:auto;"></ol>
 </details>
 </div>
 </div>
@@ -341,7 +337,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "363ba6c \u00b7 2026-12-22 21:57 UTC";
+var BOARD_BUILD = "488b604 \u00b7 2026-12-23 01:52 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4114,6 +4110,7 @@ function renderHistory() {
   if (!list) return;
   var entries = sortedHistory(historyEntries);
   count.textContent = entries.length ? '(' + entries.length + ')' : '';
+  try { renderGames(); } catch (e) { /* #3913: the shared card is drawn once its state exists */ }
   list.textContent = '';
   if (!entries.length) {
     var empty = document.createElement('li');
@@ -4164,7 +4161,6 @@ function replayFen(e) {
 }
 
 if (firebaseReady) {
-  document.getElementById('historyPanel').style.display = '';
   boardRootRef.child('startedAt').on('value', function(snapshot) {
     var v = snapshot.val();
     sharedStartedAt = typeof v === 'number' ? v : null;
@@ -10081,7 +10077,7 @@ function gamesSplitRecent(rows, now) {
   browser shows up too). Rows are disabled while Train runs.
 */
 var gamesFilter = 'all';
-try { var savedGamesFilter = localStorage.getItem('chessPrepBoard.gamesFilter'); if (savedGamesFilter === 'lichess' || savedGamesFilter === 'agent') gamesFilter = savedGamesFilter; } catch (e) { /* ignore */ }
+try { var savedGamesFilter = localStorage.getItem('chessPrepBoard.gamesFilter'); if (savedGamesFilter === 'lichess' || savedGamesFilter === 'agent' || savedGamesFilter === 'lines') gamesFilter = savedGamesFilter; } catch (e) { /* ignore */ }
 // Dot, #3919 round 1: the history is per player. A signed-in account has its own list, guests share a separate one, so signing out
 // or switching accounts in one browser never shows another player's games.
 function agentGamesKey() { return AGENT_GAMES_KEY + '.' + (currentUser && currentUser.uid ? 'u:' + currentUser.uid : 'guest'); }
@@ -10140,27 +10136,37 @@ function renderGames() {
   var st = gameMistakesState;
   var lichessOn = !!(currentUser && st && st.username && gameLinkMode === 'firebase');
   var agentRows = agentGamesLoad();
-  var show = lichessOn || agentRows.length > 0;
+  // #3913: one card for games and for the lines cleared from the shared board. Without any games it shows those lines.
+  var gamesOn = lichessOn || agentRows.length > 0;
+  var show = gamesOn || firebaseReady;
+  var shown = !gamesOn ? 'lines' : gamesFilter === 'lines' && !firebaseReady ? 'all' : gamesFilter;
   panel.style.display = show ? '' : 'none';
   var refresh = document.getElementById('gamesRefresh');
-  if (refresh) refresh.style.display = lichessOn ? '' : 'none';
+  if (refresh) refresh.style.display = lichessOn && shown !== 'lines' ? '' : 'none';
   Array.prototype.forEach.call(document.querySelectorAll('#gamesFilter button'), function(b) {
-    b.style.fontWeight = b.dataset.filter === gamesFilter ? '700' : '';
-    b.setAttribute('aria-pressed', b.dataset.filter === gamesFilter ? 'true' : 'false');
+    b.style.fontWeight = b.dataset.filter === shown ? '700' : '';
+    b.setAttribute('aria-pressed', b.dataset.filter === shown ? 'true' : 'false');
+    b.hidden = b.dataset.filter === 'lines' ? !firebaseReady : !gamesOn;
   });
-  if (!show) return;
   var list = document.getElementById('gamesList');
   var count = document.getElementById('gamesCount');
+  document.getElementById('historyList').hidden = document.getElementById('historyHelp').hidden = shown !== 'lines';
+  list.hidden = document.getElementById('gamesHelp').hidden = shown === 'lines';
+  if (!show || shown === 'lines') {
+    list.textContent = '';                      // another account's games never stay in the page (#3919)
+    count.textContent = show ? document.getElementById('historyCount').textContent : '';
+    return;
+  }
   var days = document.getElementById('gamesDays');
   if (days) days.textContent = String(GAME_CACHE.maxAgeDays);
   var lichessRows = lichessOn ? sortedGames(pruneGameCache(gamesCache || {}, Date.now(), GAME_CACHE)) : [];
   var targetsById = lichessOn ? gameTargetsById(st.targets) : {};
-  var rows = gamesMerged(lichessRows, agentRows, gamesFilter);
+  var rows = gamesMerged(lichessRows, agentRows, shown);
   count.textContent = rows.length ? '(' + rows.length + ')' : '';
   list.textContent = '';
   if (!rows.length) {
     var empty = document.createElement('li');
-    empty.textContent = gamesFilter === 'agent' ? 'No Agent-Chess games yet - finish a spar game in Train.' :
+    empty.textContent = shown === 'agent' ? 'No Agent-Chess games yet - finish a spar game in Train.' :
       lichessOn ? 'No games yet - they appear after the next Lichess sync.' : 'No games yet.';
     empty.style.color = 'var(--text-secondary, #aaa)';
     list.appendChild(empty);
@@ -10200,6 +10206,7 @@ Array.prototype.forEach.call(document.querySelectorAll('#gamesFilter button'), f
     renderGames();
   });
 });
+renderGames();
 
 // Load a cached game as the shared line, the way restoreHistoryEntry does
 // (the push archives the current line to History), from my side of the
