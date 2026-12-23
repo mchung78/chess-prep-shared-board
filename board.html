@@ -187,6 +187,7 @@ body[data-board-theme="battle"] { --bg-secondary:#1a2023; --border-strong:#3b464
   & [data-square]:nth-child(7n)::before { background-position:-60px -290px; }
   & [data-square] > span { position:relative; }
   & .battleAimed .bzLock { stroke:#ffd23c; }
+  & .battleWide .bzLock { stroke:#f2ead2; stroke-dasharray:6 7; }
   & [data-battle-target]:not(.battleAimed) .bzSpot { opacity:.5; }
   & #duoBanner { border-top:3px solid var(--battle); background:#1a2023; letter-spacing:.03em; }
   & #duoBanner:not(.duoLoss, .duoDraw) { color:var(--battle); }
@@ -196,8 +197,9 @@ body[data-board-theme="battle"] { --bg-secondary:#1a2023; --border-strong:#3b464
 
 .battleLayer { position:absolute; left:0; top:0; width:calc(8 * var(--square-size, 44px)); height:calc(8 * var(--square-size, 44px)); pointer-events:none; z-index:6; }
 .battleLayer > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-.battleHeadshot { position:absolute; transform:translate(-50%, -50%) scale(1.5); opacity:0; font:800 calc(.3 * var(--square-size, 44px))/1 system-ui, "Segoe UI", sans-serif; letter-spacing:.06em; color:#ffd23c; -webkit-text-stroke:.24em #14181a; paint-order:stroke fill; }
-.battleHit .battleHeadshot { opacity:1; transform:translate(-50%, -50%); transition:transform .08s ease-out, opacity .08s; }
+.battleLayer > b { position:absolute; transform:translate(-50%, -50%) scale(1.5); opacity:0; font:800 calc(.3 * var(--square-size, 44px))/1 system-ui, "Segoe UI", sans-serif; letter-spacing:.06em; color:#ffd23c; -webkit-text-stroke:.24em #14181a; paint-order:stroke fill; }
+.battleLayer[data-shot="miss"] > b { color:#f2ead2; font-size:calc(.24 * var(--square-size, 44px)); }
+.battleSays > b { opacity:1; transform:translate(-50%, -50%); transition:transform .08s ease-out, opacity .08s; }
 
 #leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; }
 #sidePanel { grid-area:right; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
@@ -392,7 +394,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-captures \u00b7 5c7a6f8 \u00b7 2026-12-23 19:46 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-captures \u00b7 0115ca0 \u00b7 2026-12-23 19:51 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5185,6 +5187,7 @@ if (duoEl('duoContinueBtn')) duoEl('duoContinueBtn').onclick = function() { duoE
 /* BATTLE_FX_START */
 var BATTLE_CAPTURE_MS = 700;
 var BATTLE_IMPACT = 0.4;                    // the share of the scene at which the shot arrives
+var BATTLE_MISS_MS = 1100;                  // a miss takes longer: the first shot goes wide, and only what follows decides it
 var BATTLE_GUN = { P: -24, B: -45, R: 0, K: -12, N: 180, Q: 0 };       // where each unit's weapon points as drawn, in degrees
 // The weak spot of each unit, in the coordinates of its drawing: visor, scope eye, vision slit, cockpit, sunglasses.
 var BATTLE_WEAK = { P: [50, 37], B: [55, 35.5], R: [60, 39], N: [34, 33], Q: [50, 24], K: [50, 37] };
@@ -5241,7 +5244,7 @@ function battleTargetSvg(type) {
 }
 // One moment of a capture. type: the capturing unit; A, B: the centres of its old and new square; t: 0 to 1; head: null, or { type, color } of
 // the unit that is hit on its weak spot. -> { svg, dx, dy, lift, gun (degrees), mirror, target (still standing?), shake }.
-function battleScene(type, A, B, t, head) {
+function battleScene(type, A, B, t, head, wide) {   // wide: a shot that will miss draws no lock on the point it flies to
   var W = B;
   if (head) { var w = battleWeakSpot(head.type); W = [B[0] - 50 + w[0] * 100, B[1] - 50 + w[1] * 100]; }
   var ang = Math.atan2(B[1] - A[1], B[0] - A[0]), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = Math.cos(ang), uy = Math.sin(ang);
@@ -5252,7 +5255,7 @@ function battleScene(type, A, B, t, head) {
   var turn = (out.mirror ? 180 - ang * 180 / Math.PI : ang * 180 / Math.PI) - BATTLE_GUN[type];
   out.gun = type === 'Q' ? 0 : (((turn + 540) % 360) + 360) % 360 - 180;
   out.gun *= aim * (1 - go);
-  if (t < 0.42) o += battleLock(B[0], B[1], 41 + 14 * (1 - aim));
+  if (t < 0.42 && !wide) o += battleLock(B[0], B[1], 41 + 14 * (1 - aim));
   if (type === 'N') { out.lift = Math.sin(Math.PI * battleClamp((t - 0.06) / 0.88)); f = 0.45 * battleClamp((t - 0.08) / 0.32) + 0.55 * ease; out.dx = (B[0] - A[0]) * f; out.dy = (B[1] - A[1]) * f; }
   if (type === 'Q') out.lift = battleClamp(t / 0.15) * (1 - battleClamp((t - 0.86) / 0.14));
   if (head) {   // one precise shot, whoever fires it; glass and sparks, and the helmet or cap of a soldier flies off
@@ -5306,11 +5309,56 @@ function battleScene(type, A, B, t, head) {
   out.svg = o;
   return out;
 }
+// What follows a miss, always ending in the capture (Michael, 2026-12-23): 'again' a second shot, 'return' the target hits back first and the
+// unit is damaged, 'melee' the unit closes in and strikes. Close targets are never shot at twice from afar, distant ones never struck.
+function battleMissKind(from, to, n) {
+  var near = Math.max(Math.abs(from[0] - to[0]), Math.abs(from[1] - to[1])) <= 100;
+  return [near ? 'melee' : 'again', 'return'][Math.floor(battleNoise(from[0] * 3 + from[1] * 7 + to[0] * 11 + to[1] * 13 + n * 17) * 2)];
+}
+// The computer's own captures have no click: about one in four of them misses first.
+function battleAutoMiss(from, to, n) { return battleNoise(from[0] + from[1] * 5 + to[0] * 19 + to[1] * 23 + n * 29) < 0.25; }
+// One moment of a capture whose first shot misses. off: where it goes, from the target's centre. Same result as battleScene, plus `health` (0 to 1).
+function battleMissScene(type, A, B, t, kind, off) {
+  var M = [B[0] + off[0], B[1] + off[1]], first = battleClamp(t / 0.34) * 0.42, from2 = kind === 'return' ? 0.56 : 0.4;
+  var second = t < from2 ? 0.24 * battleClamp(t / 0.12) : battleLerp(kind === 'melee' ? 0.42 : 0.2, 1, (t - from2) / (1 - from2));
+  var out = battleScene(type, A, B, kind === 'melee' ? 0.24 * battleClamp(t / 0.12) : second, null), o = t < from2 ? battleLock(B[0], B[1], 41) : kind === 'melee' ? '' : out.svg;
+  var dust = battleClamp((t - 0.32) / 0.34), i, go;
+  if (first < 0.42) o += battleScene(type, A, M, first, null, true).svg;
+  if (dust > 0 && dust < 1) { for (i = 0; i < 7; i++) o += battleDot(M[0] + (i - 3) * 9 * dust, M[1] - (12 + 7 * battleNoise(i)) * dust * 2, 5 + 13 * dust * battleNoise(i + 3), i % 2 ? '#d9c9a3' : '#8f8160', 0.75 * (1 - dust)); o += battleRing(M[0], M[1], 6 + 20 * dust, '#f2e6c4', 3 * (1 - dust), 1 - dust); }
+  out.health = null; out.shake = t < from2 ? 0 : out.shake;
+  if (type === 'N') {   // it stays in the air near the target between the two shots
+    go = battleClamp((second - 0.68) / 0.26); out.lift = battleClamp(t / 0.12) * (1 - battleClamp((t - 0.9) / 0.1));
+    i = 0.45 * battleClamp(t / 0.25) + 0.55 * (1 - Math.pow(1 - go, 3)); out.dx = (B[0] - A[0]) * i; out.dy = (B[1] - A[1]) * i;
+  }
+  if (type === 'Q') out.lift = battleClamp(t / 0.1) * (1 - battleClamp((t - 0.9) / 0.1));
+  if (kind === 'return') {
+    var back = battleClamp((t - 0.36) / 0.1), hurt = battleClamp((t - 0.45) / 0.3), me = [A[0] + out.dx, A[1] + out.dy - out.lift * 14], ang = Math.atan2(me[1] - B[1], me[0] - B[0]), muzzle = [B[0] + Math.cos(ang) * 34, B[1] + Math.sin(ang) * 34];
+    if (back > 0 && back < 1) o += battleFlash(muzzle, ang, 1.1) + battleLine(muzzle, [battleLerp(muzzle[0], me[0], back), battleLerp(muzzle[1], me[1], back)], '#ff8a5c', 4, 0.95);
+    o += battleBoom(me[0], me[1], 46, hurt, 8);
+    if (t > 0.3) {
+      out.health = 1 - 0.65 * battleClamp((t - 0.45) / 0.12);
+      var fade = 1 - battleClamp((t - 0.92) / 0.08), bar = 64 * out.health;
+      o += '<g opacity="' + fade.toFixed(2) + '"><rect x="' + battleN(me[0] - 34) + '" y="' + battleN(me[1] - 58) + '" width="68" height="10" rx="2" fill="#14181a"/><rect x="' + battleN(me[0] - 32) + '" y="' + battleN(me[1] - 56) + '" width="' + battleN(bar) + '" height="6" rx="1" fill="' + (out.health > 0.6 ? '#66e08a' : '#ff7b3d') + '"/></g>';
+    }
+  }
+  if (kind === 'melee') {   // dash to the target, a slash, and the target is down
+    var dash = battleClamp((t - 0.42) / 0.14), blow = battleClamp((t - 0.54) / 0.16), land = battleClamp((t - 0.72) / 0.16), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, reach = (L - 46) / L;
+    i = battleLerp(reach * dash * dash, 1, land * land * (3 - 2 * land)); if (dash > 0) { if (type === 'N') i = Math.max(i, 0.45); out.dx = (B[0] - A[0]) * i; out.dy = (B[1] - A[1]) * i; }
+    out.gun *= 1 - land; out.target = blow < 0.5;
+    if (blow > 0 && blow < 1) {
+      var a0 = -2.4 + 2.6 * Math.max(0, blow - 0.45), a1 = -2.4 + 2.6 * Math.min(1, blow * 1.5), arc = function(a, r) { return battleN(B[0] + Math.cos(a) * r) + ' ' + battleN(B[1] + Math.sin(a) * r); };
+      o += '<path d="M' + arc(a0, 44) + 'A44 44 0 0 1 ' + arc(a1, 44) + 'A56 56 0 0 0 ' + arc(a0, 44) + 'Z" fill="#fff" fill-opacity="' + (1 - blow * 0.6).toFixed(2) + '" stroke="#bfefff" stroke-width="2"/>';
+    }
+    o += battleBoom(B[0], B[1], 56, battleClamp((t - 0.6) / 0.4), 3);
+  }
+  out.svg = o;
+  return out;
+}
 /* BATTLE_FX_END */
 
 var battleEffects = 2;        // the "Battle effects" setting: 0 off, 1 light (no shaking), 2 full
 var battleSeenFen = null;     // the position of the last board drawing: one move further is a move to show
-var battleAim = null;         // { from, to, head, dropped }: how the player made the move that is being played
+var battleAim = null;         // { from, to, head, miss (null, or where the shot goes), dropped }: how the player made the move that is being played
 var battleRuns = [];          // running scenes; only the newest still moves units, older ones fade out
 function battleOn() { return duoThemeId === 3; }
 
@@ -5334,30 +5382,35 @@ function battleUnit(layer, piece, centre) {
   return el;
 }
 function battleStart(move, aim) {
-  var run = { move: move, flipped: flipped, start: performance.now(), skip: 0, units: true, dropped: !!(aim && aim.dropped) }, taken = capturedPieceSquare(move);
+  var run = { move: move, flipped: flipped, start: performance.now(), skip: 0, ms: BATTLE_CAPTURE_MS, units: true, miss: null, dropped: !!(aim && aim.dropped) }, taken = capturedPieceSquare(move);
   run.type = move.piece.toUpperCase(); run.from = battleCentre(move.from); run.to = battleCentre(move.to); run.hitAt = battleCentre(taken);
   run.head = aim && aim.head ? { type: move.captured.toUpperCase(), color: move.color === 'w' ? 'b' : 'w' } : null;
+  if (aim ? aim.miss : battleAutoMiss(run.from, run.hitAt, game.history().length)) {
+    run.off = aim ? aim.miss : [run.to[0] < 400 ? 48 : -48, 26];
+    run.miss = run.dropped ? 'melee' : battleMissKind(run.from, run.hitAt, game.history().length); run.ms = BATTLE_MISS_MS;
+  }
   var layer = run.layer = document.createElement('div');
   layer.className = 'battleLayer'; layer.setAttribute('aria-hidden', 'true');
-  layer.dataset.unit = run.type; if (run.head) layer.dataset.headshot = 'true';
+  layer.dataset.unit = run.type; layer.dataset.shot = run.head ? 'headshot' : run.miss ? 'miss' : 'hit'; if (run.miss) layer.dataset.miss = run.miss;
   run.victim = battleUnit(layer, { type: move.captured, color: move.color === 'w' ? 'b' : 'w' }, run.hitAt);
   run.unit = battleUnit(layer, { type: move.piece, color: move.color }, run.from);
   run.gun = run.unit.querySelector('.bz-gun');
-  layer.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 800 800"></svg>' + (run.head ? '<b class="battleHeadshot">HEADSHOT</b>' : ''));
+  layer.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 800 800"></svg>' + (run.head ? '<b>HEADSHOT</b>' : run.miss ? '<b>MISS</b>' : ''));
   run.svg = layer.querySelector(':scope > svg');
-  if (run.head) { var label = layer.lastElementChild; label.style.left = Math.max(17, Math.min(83, run.hitAt[0] / 8)) + '%'; label.style.top = (run.hitAt[1] > 100 ? run.hitAt[1] - 75 : run.hitAt[1] + 75) / 8 + '%'; }
+  if (run.head || run.miss) { var label = layer.lastElementChild; label.style.left = Math.max(17, Math.min(83, run.hitAt[0] / 8)) + '%'; label.style.top = (run.hitAt[1] > 100 ? run.hitAt[1] - 75 : run.hitAt[1] + 75) / 8 + '%'; }
   boardEl.parentElement.appendChild(layer);
   battleRuns.push(run);
-  if (run.dropped) { run.skip = BATTLE_IMPACT; battleRemoveUnits(run); }   // the player has put the unit on its square by hand: it stays there, and only the hit is shown
+  if (run.dropped) { run.skip = run.miss ? 0.54 : BATTLE_IMPACT; battleRemoveUnits(run); }   // the player has put the unit on its square by hand: it stays there, and only the hit is shown
   battleFrame(run);
 }
+function battleProgress(run) { return run.skip + (performance.now() - run.start) / run.ms; }
 function battleFrame(run) {
   if (battleRuns.indexOf(run) < 0) return;
-  var t = run.skip + (performance.now() - run.start) / BATTLE_CAPTURE_MS;
+  var t = battleProgress(run);
   if (t >= 1) { battleEnd(run); return; }
-  var s = battleScene(run.type, run.from, run.hitAt, t, run.head);
+  var s = run.miss ? battleMissScene(run.type, run.from, run.hitAt, t, run.miss, run.off) : battleScene(run.type, run.from, run.hitAt, t, run.head);
   run.svg.innerHTML = s.svg;
-  run.layer.classList.toggle('battleHit', t >= BATTLE_IMPACT);
+  run.layer.classList.toggle('battleSays', run.miss ? t >= 0.33 && t < 0.62 : t >= BATTLE_IMPACT);
   if (run.units) {
     var ep = run.hitAt !== run.to ? battleClamp((t - 0.68) / 0.26) : 0;   // en passant: the shot goes to one square, the unit to another
     run.unit.style.transform = 'translate(' + battleN(s.dx + (run.to[0] - run.hitAt[0]) * ep) + '%,' + battleN(s.dy + (run.to[1] - run.hitAt[1]) * ep - s.lift * 14) + '%) scale(' + (s.mirror ? -1 : 1) * (1 + 0.14 * s.lift) + ',' + (1 + 0.14 * s.lift) + ')';
@@ -5370,8 +5423,8 @@ function battleFrame(run) {
 // The next move is on the board: the units of this scene are where they belong, and what is left of the blast fades out.
 function battleSettle(run) {
   battleRemoveUnits(run);
-  var t = run.skip + (performance.now() - run.start) / BATTLE_CAPTURE_MS;
-  if (t < BATTLE_IMPACT) run.skip += BATTLE_IMPACT - t;
+  var t = battleProgress(run);
+  if (run.miss ? t < 0.7 : t < BATTLE_IMPACT) { run.miss = null; run.ms = BATTLE_CAPTURE_MS; run.start = performance.now(); run.skip = BATTLE_IMPACT; }
 }
 // Called at the end of every board drawing (renderBoard), which has replaced all pieces: shows a capture that was just played.
 function battleAfterRender(displayGame) {
@@ -5393,23 +5446,32 @@ function battleAfterRender(displayGame) {
     if (span) span.style.visibility = 'hidden';
   });
 }
-function battleSpotUnder(sq, ev) {   // is the pointer on the weak spot of the unit on `sq`?
+// What the pointer is on, on the square `sq` with a unit: 'head' its weak spot, 'hit' the unit, 'miss' the ground beside it. A little beside the
+// unit still counts as a hit: 5% of the square with a mouse, 12 px with a finger.
+function battlePointer(sq, ev) {
   var piece = game.get(sq), cell = boardEl.querySelector('[data-square="' + sq + '"]');
-  if (!piece || !cell || !ev || typeof ev.clientX !== 'number') return false;
-  var box = cell.getBoundingClientRect();
-  return battleHitsWeakSpot(piece.type.toUpperCase(), ev.clientX - box.left, ev.clientY - box.top, box.width, ev.pointerType === 'touch');
+  if (!piece || !cell || !ev || typeof ev.clientX !== 'number') return { shot: 'hit' };
+  var box = cell.getBoundingClientRect(), touch = ev.pointerType === 'touch', near = touch ? 12 : 0.05 * box.width, x = ev.clientX - box.left, y = ev.clientY - box.top;
+  if (battleHitsWeakSpot(piece.type.toUpperCase(), x, y, box.width, touch)) return { shot: 'head' };
+  for (var i = 0; i < 9; i++) {
+    var el = document.elementFromPoint(ev.clientX + (i ? Math.cos(i * 0.7854) * near : 0), ev.clientY + (i ? Math.sin(i * 0.7854) * near : 0));
+    if (el && el.ownerSVGElement && cell.contains(el)) return { shot: 'hit' };
+  }
+  var dx = x / box.width - 0.5, dy = y / box.height - 0.5, l = Math.hypot(dx, dy) || 1;
+  return { shot: 'miss', off: [battleN(dx / l * 54), battleN(dy / l * 54)] };   // the shot goes past the unit on the side of the click
 }
 // The player is about to make a move, by a click or by dropping the piece: remember how. It never changes the move.
 function battleTakeAim(from, to, ev, dropped) {
-  battleAim = battleOn() ? { from: from, to: to, head: battleSpotUnder(to, ev), dropped: dropped } : null;
+  var p = battleOn() ? battlePointer(to, ev) : null;
+  battleAim = p ? { from: from, to: to, head: p.shot === 'head', miss: p.off || null, dropped: dropped } : null;
 }
-// The sight turns gold while the pointer is on the weak spot of a target.
+// The sight turns gold while the pointer is on the weak spot of a target, and pale while a click would miss it.
 document.addEventListener('mousemove', function(ev) {
   if (!battleOn()) return;
   var targets = boardEl.querySelectorAll('[data-battle-target]');
   if (!targets.length) return;
   var sq = squareAtPoint(ev.clientX, ev.clientY);
-  targets.forEach(function(el) { var own = el.parentElement.dataset.square; el.classList.toggle('battleAimed', own === sq && battleSpotUnder(own, ev)); });
+  targets.forEach(function(el) { var own = el.parentElement.dataset.square; var shot = own === sq ? battlePointer(own, ev).shot : ''; el.classList.toggle('battleAimed', shot === 'head'); el.classList.toggle('battleWide', shot === 'miss'); });
 });
 /* BOARD PART END battle-effects.js */
 
@@ -6044,7 +6106,7 @@ var USER_SETTINGS = [
   { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 3, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'],
     hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Battle-Zone turns the pieces into modern military units on sand and olive. Lichess is the default look.' },
   { key: 'battleEffects', label: 'Battle effects', unit: 'choice', min: 0, max: 2, def: 2, kind: 'choice', choices: ['Off', 'Light', 'Full'],
-    hint: 'Battle-Zone theme: units aim and fire when they capture, and a click on the glowing weak spot of a target is a headshot. Light leaves out the shaking. Your next move never waits for an effect. When your system asks for less motion, there are none.' }
+    hint: 'Battle-Zone theme: units aim and fire when they capture, a click on the glowing weak spot of a target is a headshot, and a click beside the unit misses first. Light leaves out the shaking. Your next move never waits for an effect. When your system asks for less motion, there are none.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
