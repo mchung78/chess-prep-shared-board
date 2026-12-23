@@ -337,7 +337,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "b0083f2 \u00b7 2026-12-23 02:45 UTC";
+var BOARD_BUILD = "d048a58 \u00b7 2026-12-23 02:54 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4565,7 +4565,7 @@ var GAME_HINTS = [
   { id: 'endgame', text: 'Few pieces are left, so kings can join in. Where would yours be most useful?', when: function(f) { return f.kingMove && !f.queens && f.mine.pieces + f.theirs.pieces <= 20; } },
   { id: 'ahead', text: "You're ahead on material. Calm, simple chess is often the best way to keep it.", when: function(f) { return f.mine.total - f.theirs.total - Math.max(0, f.danger) >= 3; } },
   { id: 'behind', text: "You're behind on material, but there's still a game to play. How can you make life difficult?", when: function(f) { return f.theirs.total - f.mine.total - Math.max(0, f.chance) >= 3; } },
-  { id: 'purpose', text: "Before you choose, ask what your opponent's last move was for.", when: function() { return true; } },
+  { id: 'purpose', text: 'Look at the piece your opponent just moved. What can it do now that it could not do before?', when: function(f) { return f.answered; } },
   { id: 'lazy', text: 'Find your least active piece. Where would it rather be?', when: function() { return true; } },
   { id: 'pawns', text: "Pawns can't go back. Which of yours would you like to leave where they are?", when: function(f) { return f.move >= 9 && f.queens; } }
 ];
@@ -4604,7 +4604,7 @@ function gameHintFacts(g) {
     }); });
     return worst;
   }
-  return { check: g.isCheck(), danger: mostToLose(me), chance: mostToLose(me === 'w' ? 'b' : 'w'), move: Number(g.fen().split(' ')[5]), queens: queens, mine: side[me], theirs: side[me === 'w' ? 'b' : 'w'] };
+  return { check: g.isCheck(), answered: g.history().length > 0, danger: mostToLose(me), chance: mostToLose(me === 'w' ? 'b' : 'w'), move: Number(g.fen().split(' ')[5]), queens: queens, mine: side[me], theirs: side[me === 'w' ? 'b' : 'w'] };
 }
 // `shown` maps a hint's id to the ply (here: twice the turn count) it was last shown at; `ply` is now. The same ply always gives the same hint.
 // `kingMove`: Stockfish has a king move among its best (coachLook); the endgame hint needs it.
