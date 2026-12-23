@@ -70,6 +70,11 @@ if(typeof module!=="undefined"&&module.exports){module.exports.Chess=globalThis.
 .settingsPane[hidden] { display: none; }
 #settingsTabs button { background: none; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; padding: 4px 12px; color: var(--text-secondary, #aaa); cursor: pointer; }
 #settingsTabs button[aria-selected="true"] { color: var(--text-primary, #eee); border-color: var(--border-strong, #666); background: var(--bg-secondary, #262626); margin-bottom: -1px; }
+/* Dark fields to go with the buttons (Michael, 2026-12-22, #4404). color-scheme also darkens what the browser draws: open lists, check boxes, the slider. */
+#settingsDialog, #feedbackDialog, #analysisModeCheckbox { color-scheme: dark; accent-color: #1cb0f6; }
+#settingsDialog select, #settingsDialog input[type="number"], #settingsDialog input[type="text"] { padding: 3px 6px; border: 2px solid #37464f; border-radius: 8px; background: #202f35; color: #f1f7fb; font-family: system-ui, "Segoe UI", sans-serif; font-size: 12px; }
+#settingsDialog :is(select, input):focus-visible { outline: 2px solid #1cb0f6; outline-offset: 1px; }
+#settingsDialog :is(select, input):disabled { opacity: .55; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hasTip { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 /*
@@ -86,6 +91,19 @@ if(typeof module!=="undefined"&&module.exports){module.exports.Chess=globalThis.
 */
 .sr-only { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; clip-path:inset(50%) !important; white-space:nowrap !important; border:0 !important; }
 html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, #eee); margin:0; }
+/* One look for all buttons, after Duolingo's dark theme (Michael, 2026-12-22, #4404), except those with their own. :where() counts for nothing,
+   so other rules win. Slim on purpose: a second row under the board would shrink the board in a low window. Later states win over earlier ones. */
+:where(button:not(#boardResizeHandle, #settingsTabs button, #duoCoach button, #duoContinueBtn)) {
+  padding:4px 10px; border:2px solid #37464f; border-radius:12px; background:#202f35; color:#f1f7fb; box-shadow:0 2px 0 #37464f; font-family:system-ui, "Segoe UI", sans-serif; font-size:12px; font-weight:600; cursor:pointer;
+  &[aria-pressed="true"] { background:#1d3a4a; border-color:#1cb0f6; box-shadow:0 2px 0 #1cb0f6; color:#5cc8ff; }
+  &:hover:enabled { background:#2b3f47; }
+  &[aria-pressed="true"]:hover:enabled { background:#25495d; }
+  &:active:enabled { transform:translateY(2px); box-shadow:none; }
+  &:focus-visible { outline:2px solid #1cb0f6; outline-offset:2px; }
+  &:disabled { opacity:.45; cursor:default; }
+}
+:where(#boardButtons button) { padding:4px 6px; }
+:where(.history-entry, .missed-entry, .games-entry) { text-align:left; margin:0 0 4px; }
 #board { grid-template-columns:repeat(8,var(--square-size,44px)); grid-template-rows:repeat(8,var(--square-size,44px)); }
 /*
   #1098: centered three-zone layout - [left panels] [board] [moves + controls].
@@ -108,41 +126,78 @@ html, body { background: var(--bg-primary, #18181b); color: var(--text-primary, 
 /* #3760: Duolingo board theme. Hidden unless the boardTheme setting is on; original art, no Duolingo assets. */
 #duoHeader { box-sizing:border-box; width:100%; margin:0; font-family:system-ui, "Segoe UI", sans-serif; }
 #duoHeader[hidden] { display:none; }
-#duoBar { display:flex; align-items:stretch; border:2px solid #e5e5e5; border-radius:999px; background:#fff; font-weight:800; font-size:15px; letter-spacing:.03em; overflow:hidden; }
+#duoBar { display:flex; align-items:stretch; border:2px solid var(--border-strong, #666); border-radius:999px; background:var(--bg-secondary, #262626); font-weight:800; font-size:15px; letter-spacing:.03em; overflow:hidden; }
 #duoPoints, #duoClock { flex:1 1 50%; padding:8px 14px; text-align:center; font-variant-numeric:tabular-nums; }
-#duoPoints { color:#58a700; border-right:2px solid #e5e5e5; }
+#duoPoints { color:#7ccf2b; border-right:2px solid var(--border-strong, #666); }
 #duoPoints.duoAhead::before { content:"\25B2\00a0"; font-size:12px; }
-#duoPoints.duoBehind { color:#ea2b2b; }
+#duoPoints.duoBehind { color:#ff7b7b; }
 #duoPoints.duoBehind::before { content:"\25BC\00a0"; font-size:12px; }
-#duoClock { color:#8fa3ad; }
-#duoClock.duoLow { color:#ea2b2b; }
-#duoClock.duoIdle { opacity:.55; }
-#duoTitle { margin:10px 0 6px; font-size:26px; font-weight:800; color:var(--text-primary, #eee); }
-#duoCoach { display:flex; align-items:center; gap:12px; }
+#duoClock { color:#c5d6e2; }
+#duoClock.duoLow { color:#ff7b7b; }
+#duoClock.duoIdle { color:#8fa3ad; }
+#duoCoach { display:flex; align-items:center; gap:12px; margin-top:12px; }
 #duoRobot { flex:0 0 64px; width:64px; height:64px; }
-#duoBubbleBox { position:relative; flex:1 1 auto; min-width:0; padding:12px 16px 8px; border:2px solid #e5e5e5; border-radius:16px; background:#fff; color:#3c3c3c; font-size:15px; font-weight:600; }
+#duoBubbleBox { position:relative; flex:1 1 auto; min-width:0; padding:12px 16px 8px; border:2px solid var(--border-strong, #666); border-radius:16px; background:var(--bg-secondary, #262626); color:#c5d6e2; font-size:15px; font-weight:600; }
 #duoBubble { min-height:1.4em; }
-#duoFeedbackBtn { display:block; margin:4px 0 0 auto; padding:2px 0; border:0; background:none; font:inherit; font-size:12px; font-weight:600; color:#6f7f88; text-decoration:underline; cursor:pointer; }  /* #3961 */
-#duoFeedbackBtn:hover, #duoFeedbackBtn:focus-visible { color:#1899d6; }
+#duoFeedbackBtn { display:block; margin:4px 0 0 auto; padding:2px 0; border:0; background:none; font:inherit; font-size:12px; font-weight:600; color:var(--text-secondary, #aaa); text-decoration:underline; cursor:pointer; }  /* #3961 */
+#duoFeedbackBtn:hover, #duoFeedbackBtn:focus-visible { color:#5cc8ff; }
 #duoBubble .duoLink { display:inline; padding:0; margin:0; border:0; background:none; font:inherit; font-weight:700; color:#1cb0f6; text-decoration:underline; cursor:pointer; }
-#duoBubble .duoLink:hover, #duoBubble .duoLink:focus-visible { color:#1899d6; }
-#duoBubbleBox::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:#fff; border-left:2px solid #e5e5e5; border-bottom:2px solid #e5e5e5; transform:rotate(45deg); }
-body.agentTheme { --board-frame:#23353b; }
+#duoBubble .duoLink:hover, #duoBubble .duoLink:focus-visible { color:#5cc8ff; }
+#duoBubbleBox::before { content:""; position:absolute; left:-9px; top:50%; width:14px; height:14px; margin-top:-7px; background:var(--bg-secondary, #262626); border-left:2px solid var(--border-strong, #666); border-bottom:2px solid var(--border-strong, #666); transform:rotate(45deg); }
 body.duoTheme #boardPanel { color:#3c3c3c; }
 body.duoTheme #board { border-radius:16px; overflow:hidden; box-shadow:0 0 0 3px var(--board-frame, #e9edf0), 0 7px 0 3px var(--board-frame, #e9edf0); }  /* the frame is a shadow, so it costs no layout height (resizeBoard measures borders as frame) */
 /* The coordinates stay (they were never hidden: the inline display:flex beats a plain rule). The frame is a box-shadow that
    reaches 3px to the sides and 10px below the board, so the labels are moved clear of it instead of sitting under it (the file letters by a visual offset, which costs no layout height). */
 body.duoTheme #ranks { margin-right:9px !important; }
 body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, so the layout height (and the board size in a short window) matches the default theme */
-#duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#d7ffb8; color:#58a700; box-shadow:0 -2px 0 rgba(0,0,0,.04); }
+#duoBanner { position:fixed; left:0; right:0; bottom:0; z-index:50; display:flex; align-items:center; gap:18px; padding:22px 6vw 28px; font-family:system-ui, "Segoe UI", sans-serif; background:#202f35; color:#79b933; }  /* dark, like Duolingo's (Michael, 2026-12-22, #4396) */
 #duoBanner[hidden] { display:none; }
-#duoBanner.duoLoss { background:#ffdfe0; color:#ea2b2b; }
-#duoBanner.duoDraw { background:#e5e5e5; color:#4b4b4b; }
-#duoBannerBadge { flex:0 0 64px; width:64px; height:64px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:900; }
+#duoBanner.duoLoss { color:#ff7b7b; }
+#duoBanner.duoDraw { color:#c5d6e2; }
+#duoBannerBadge { flex:0 0 64px; width:64px; height:64px; border-radius:50%; background:#131f24; display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:900; }
 #duoBannerText { flex:1 1 auto; font-size:26px; font-weight:800; }
-#duoContinueBtn { padding:14px 34px; border:0; border-bottom:4px solid #58a700; border-radius:16px; background:#58cc02; color:#fff; font-size:16px; font-weight:800; letter-spacing:.05em; cursor:pointer; }
-#duoBanner.duoLoss #duoContinueBtn { background:#ff4b4b; border-bottom-color:#ea2b2b; }
-#duoBanner.duoDraw #duoContinueBtn { background:#8fa3ad; border-bottom-color:#6b7e88; }
+#duoContinueBtn { padding:14px 34px; border:0; border-bottom:4px solid #79b933; border-radius:16px; background:#93d333; color:#131f24; font-size:16px; font-weight:800; letter-spacing:.05em; cursor:pointer; }
+#duoBanner.duoLoss #duoContinueBtn { background:#ff7b7b; border-bottom-color:#d95a5a; }
+#duoBanner.duoDraw #duoContinueBtn { background:#c5d6e2; border-bottom-color:#8fa3ad; }
+
+/* #4457: the Battle-Zone theme (Michael, 2026-12-23), on top of the shared duoTheme rules. A data attribute, not a class: the class stays the
+   same for all themes with this header. Colours, corners and lettering only: nothing here may change the size of the board. */
+html:has(body[data-board-theme="battle"]) { background:#101416 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='420' fill='none' stroke='%23d9c48a' stroke-opacity='.055' stroke-width='1.6'%3E%3Cpath d='M0 90C100 20 160 150 280 90S500 90 600 90M0 130C100 60 170 200 290 130S500 130 600 130M0 175C100 105 180 250 300 175S500 175 600 175M0 300C100 230 200 370 330 300S500 300 600 300M0 340C100 270 200 410 330 340S500 340 600 340'/%3E%3Cellipse cx='440' cy='237' rx='70' ry='34'/%3E%3Cellipse cx='440' cy='237' rx='44' ry='19'/%3E%3C/svg%3E"); }
+body[data-board-theme="battle"] { --bg-secondary:#1a2023; --border-strong:#3b464a; --text-primary:#e9e6da; --text-secondary:#a9afa6; --battle:#e2a32c; background:none;
+  & :where(button:not(#boardResizeHandle, #settingsTabs button, #duoCoach button, #duoContinueBtn)) { border:1px solid #4b585c; border-radius:3px; background:#232b2e; color:#e9e6da; box-shadow:0 2px 0 #11171a; }
+  & :where(button[aria-pressed="true"]) { border-color:var(--battle); background:#4a3510; color:#ffd36b; }
+  & :where(button:not(#boardResizeHandle, #settingsTabs button, #duoCoach button, #duoContinueBtn)):hover:enabled { background:#323d41; }
+  & :where(#trainBtn:not([aria-pressed="true"])) { border-color:#f4c566; background:var(--battle); color:#14181a; }
+  & :where(#trainBtn:not([aria-pressed="true"])):hover:enabled { background:#f4c566; }
+  & :where(button):focus-visible { outline-color:var(--battle); }
+  & .panelCard, & #duoBubbleBox { border-radius:3px; }
+  & .panelCard { border-top-color:var(--battle); }
+  & #duoBar { border:1px solid #4b585c; border-radius:3px; padding:1px; clip-path:polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  & #duoPoints:not(.duoBehind) { color:var(--battle); }
+  & #duoClock:not(.duoLow, .duoIdle) { color:#e9e6da; }
+  & #duoBubbleBox { color:#e9e6da; }
+  & #duoBubble::before { content:"OVERWATCH"; display:block; font-size:11px; letter-spacing:.16em; color:var(--battle); }
+  & #board { border-radius:4px; box-shadow:0 0 0 5px var(--board-frame), 0 0 0 6px #59666a, 0 10px 20px 4px rgba(0,0,0,.55); }
+  & div:has(> #board)::after { content:""; position:absolute; left:-9px; right:-9px; top:-9px; height:calc(8 * var(--square-size, 44px) + 19px); pointer-events:none; background:
+    linear-gradient(90deg, var(--battle) 24px, transparent 0 calc(100% - 24px), var(--battle) 0) top/100% 3px no-repeat, linear-gradient(90deg, var(--battle) 24px, transparent 0 calc(100% - 24px), var(--battle) 0) bottom/100% 3px no-repeat,
+    linear-gradient(var(--battle) 24px, transparent 0 calc(100% - 24px), var(--battle) 0) left/3px 100% no-repeat, linear-gradient(var(--battle) 24px, transparent 0 calc(100% - 24px), var(--battle) 0) right/3px 100% no-repeat; }
+  & [data-square]::before { content:""; position:absolute; inset:0; pointer-events:none; background-size:400px 400px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.055 .09' numOctaves='4' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .04 .8 0 0 0 -.33'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  & [data-square]:nth-child(3n)::before { background-position:-130px -60px; }
+  & [data-square]:nth-child(5n)::before { background-position:-250px -170px; }
+  & [data-square]:nth-child(7n)::before { background-position:-60px -290px; }
+  & [data-square] > span { position:relative; }
+  & .battleAimed .bzLock { stroke:#ffd23c; }
+  & [data-battle-target]:not(.battleAimed) .bzSpot { opacity:.5; }
+  & #duoBanner { border-top:3px solid var(--battle); background:#1a2023; letter-spacing:.03em; }
+  & #duoBanner:not(.duoLoss, .duoDraw) { color:var(--battle); }
+  & #duoContinueBtn { border-radius:3px; }
+  & #duoBanner:not(.duoLoss, .duoDraw) #duoContinueBtn { border-bottom-color:#b37d18; background:var(--battle); }
+}
+
+.battleLayer { position:absolute; left:0; top:0; width:calc(8 * var(--square-size, 44px)); height:calc(8 * var(--square-size, 44px)); pointer-events:none; z-index:6; }
+.battleLayer > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.battleHeadshot { position:absolute; transform:translate(-50%, -50%) scale(1.5); opacity:0; font:800 calc(.3 * var(--square-size, 44px))/1 system-ui, "Segoe UI", sans-serif; letter-spacing:.06em; color:#ffd23c; -webkit-text-stroke:.24em #14181a; paint-order:stroke fill; }
+.battleHit .battleHeadshot { opacity:1; transform:translate(-50%, -50%); transition:transform .08s ease-out, opacity .08s; }
 
 #leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; }
 #sidePanel { grid-area:right; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
@@ -179,7 +234,7 @@ body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, 
 <div id="board" style="display:grid; border:0.5px solid var(--border-strong, #666); position:relative;"></div>
 <button id="boardResizeHandle" type="button" role="slider" aria-label="Board size" aria-orientation="horizontal" aria-valuemin="32" aria-valuemax="400" title="Drag to resize the board; double-click to fit the window. Arrow keys also work."><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 4 L4 14 M14 8 L8 14 M14 12 L12 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
 <div id="files" style="display:flex; margin-top:2px;"></div>
-<div id="boardButtons" style="display:flex; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap; justify-content:center; width:0; min-width:100%;">
+<div id="boardButtons" style="display:flex; gap:6px; margin-top:12px; align-items:center; flex-wrap:wrap; justify-content:center; width:0; min-width:100%;">
 <button id="resetBtn">Reset</button>
 <button id="undoBtn">Undo</button>
 <button id="flipBtn">Flip board</button>
@@ -190,7 +245,7 @@ body.duoTheme #files { position:relative; top:11px; }  /* a visual offset only, 
 <div id="fenBlock" style="margin-top:12px;">
 <label for="fenInput" class="sr-only">FEN</label>
 <div style="display:flex; gap:6px;">
-<input id="fenInput" type="text" spellcheck="false" autocomplete="off" placeholder="Full FEN or 4-field positionKey" title="Shows the position on the board. Click to select it for copying; paste a FEN or positionKey to load it (Esc reverts)." style="flex:1; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px;">
+<input id="fenInput" type="text" spellcheck="false" autocomplete="off" placeholder="Full FEN or 4-field positionKey" title="Shows the position on the board. Click to select it for copying; paste a FEN or positionKey to load it (Esc reverts)." style="background:var(--bg-secondary, #262626); color:var(--text-primary, #eee); border:1px solid var(--border-strong, #666); border-radius:4px; padding:2px 8px; flex:1; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px;">
 </div>
 <p id="fenError" style="font-size:13px; color:var(--text-danger, #f66); margin:6px 0 0; display:none; width:0; min-width:100%;">That didn't parse. Check it and try again.</p>
 </div>
@@ -236,7 +291,6 @@ Analysis
 </div>
 <div id="duoHeader" hidden>
 <div id="duoBar"><span id="duoPoints" role="status">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
-<div id="duoTitle">Play Chess</div>
 <div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubbleBox"><div id="duoBubble" role="status"></div><button type="button" id="duoFeedbackBtn" title="Tell us what you think of this message.">Feedback</button></div></div>
 </div>
 <div id="repertoireStats" class="panelCard" style="display:none; font-size:12px; color:var(--text-secondary, #aaa); white-space:pre-wrap;" title="Learned: answered cleanly on a review after its first day, with no miss since. Due: scheduled for review now. A learned move left overdue for 30 days (or its own interval, if longer) expires: it drops out of Learned and Due and goes back to being new; train it again to relearn it. 50/94 due: 94 are due, the cap defers all but 50 for 2 hours: lowest probability first, with positions from your own recent Lichess games ranked one level higher."></div>
@@ -338,7 +392,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/dark-board-colors \u00b7 d91b43a \u00b7 2026-12-23 05:00 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-captures \u00b7 5c7a6f8 \u00b7 2026-12-23 19:46 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4236,11 +4290,13 @@ var DUO_CLOCK_MS = 20 * 60 * 1000;          // one simple 20-minute clock
 var DUO_PIECE_CP = { p: 100, n: 300, b: 300, r: 500, q: 900 };
 var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224, 130, 0.65)' };
 // The AgentChess board: dark squares (Michael, 2026-12-22)
-var AGENT_COLORS = { light: '#23353b', dark: '#131f24', highlight: 'rgba(241, 173, 115, 0.25)' };
+var AGENT_COLORS = { light: '#23353b', dark: '#131f24', highlight: 'rgba(241, 173, 115, 0.25)', frame: '#23353b' };
+// The Battle-Zone board: sand and olive (#4457)
+var BATTLE_COLORS = { light: '#b7a888', dark: '#6d6b50', highlight: 'rgba(255, 170, 40, 0.45)', frame: '#262e31' };
 var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
-var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = AgentChess)
-var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces)
-var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess'];
+var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = AgentChess, 3 = Battle-Zone)
+var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces), 3 Battle-Zone (military units)
+var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
@@ -4427,7 +4483,7 @@ var DUO_PIECE_SVG = duoBuildPieces();
 // king's tall cross) with a Duolingo-style soft finish: a cylinder gradient, a
 // tinted rounded outline, faint white sheen shapes (20%) and a ground
 // shadow, and a small light in the knight's eye (Michael 2026-12-22, #4367). White side is
-// pale blue-grey, black side charcoal. The gradient id "a" is rewritten per
+// pale blue-grey, black side blue with a light outline, for the dark squares (#4396). The gradient id "a" is rewritten per
 // instance by pieceSvg(), like the Lichess set's. Markers: class="d" an interior
 // line, class="h" a sheen, class="k" a dark inset.
 function duoBuildHybridPieces() {
@@ -4536,10 +4592,139 @@ var DUO_ROBOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height
 /* TASK_3760_DUO_END */
 /* BOARD PART END duo-pieces.js */
 
+/* BOARD PART battle-pieces.js - do not edit here: edit skills/chess-coach/board/battle-pieces.js, then run node skills/chess-coach/scripts/build-board.js */
+// The Battle-Zone theme's units (Michael, 2026-12-23, #4457): modern military units, original art, nothing taken from any game. Each unit
+// keeps one feature of its chess piece: the commander's radio mast is the king's cross, the jet's nose and missiles are the queen's crown, the
+// tank's armour blocks the rook's battlements, the sniper's hood the bishop's hat; the helicopter looks left like a knight and flies over others.
+// Groups that will move: bz-gun (aims), bz-rotor and bz-tail (turn), bz-flame; bz-glow marks the lights in the team's colour.
+function battleBuildPieces() {
+  var look = {
+    w: { hi: '#f7f0dc', mid: '#dccfae', lo: '#ab9a74', cloth: '#c9b98f', gear: '#8a7d5b', dark: '#4d4635', metal: '#3a4046', edge: '#f2ead2', rim: '#2f2a1e', glow: '#35d6ff', trim: '#e8b93c', halo: '#1d1a12' },
+    b: { hi: '#66737c', mid: '#3d4850', lo: '#232b31', cloth: '#333d44', gear: '#1c2327', dark: '#12171a', metal: '#0f1315', edge: '#93a3ac', rim: '#0b0e10', glow: '#ff5130', trim: '#ff9d2e', halo: '#c3d0d6' }
+  };
+  function rifle(c, long) {   // centred on the grip, muzzle to the right
+    var end = long ? 50 : 31;
+    return '<g stroke="' + c.rim + '" stroke-width="1.3" stroke-linejoin="round">' +
+      '<path d="M-27 -3.5 L-14 -3.5 L-14 3.5 L-22 6.5 L-27 6.5Z" fill="' + c.metal + '"/>' +
+      '<rect x="18" y="-2" width="' + (end - 18) + '" height="3" fill="' + c.metal + '"/>' +
+      '<rect x="' + end + '" y="-3.2" width="5.5" height="5.4" rx="1" fill="' + c.metal + '"/>' +
+      '<path d="M-3 3 L5 3 L3 14 Q0 15 -4 13.5Z" fill="' + c.gear + '"/><path d="M-12 3 L-7 3 L-9 11 L-14 11Z" fill="' + c.metal + '"/>' +
+      '<rect x="-15" y="-5" width="21" height="8.5" rx="1.5" fill="' + c.metal + '"/><rect x="5" y="-4" width="15" height="6.5" rx="1.5" fill="' + c.gear + '"/>' +
+      (long ? '<path d="M24 2 L20 13 M27 2 L31 13" stroke="' + c.metal + '" stroke-width="2.2"/><rect x="-13" y="-12" width="24" height="5.5" rx="2.5" fill="' + c.metal + '"/><rect x="9" y="-13.2" width="5" height="8" rx="1.5" fill="' + c.gear + '"/>'
+        : '<rect x="-9" y="-10.5" width="11" height="5.5" rx="1.5" fill="' + c.metal + '"/>') + '</g>' +
+      '<rect class="bz-glow" x="' + (long ? 12 : 0) + '" y="' + (long ? -11.6 : -9.4) + '" width="2" height="' + (long ? 4.8 : 3.4) + '" rx="1" fill="' + c.glow + '"/>' +
+      '<path d="M-14 -3.4 L19 -3.4" stroke="#fff" stroke-opacity=".22" stroke-width="1"/>';
+  }
+  function base(c) {   // a steel deployment plate with a strip of light in the team's colour
+    return '<path d="M19 82 L25 77 L75 77 L81 82 L81 88 L75 93 L25 93 L19 88Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/>' +
+      '<path d="M22 82.5 L26.5 79 L73.5 79 L78 82.5Z" fill="#fff" fill-opacity=".13"/><rect class="bz-glow" x="31" y="86" width="38" height="2.8" rx="1.4" fill="' + c.glow + '"/>' +
+      '<path d="M23 86 L27 90 M77 86 L73 90" stroke="' + c.trim + '" stroke-width="2"/>';
+  }
+  function torso(c, wide) {
+    var w = wide || 0;
+    return '<path d="M' + (25 - w) + ' 79 L' + (28 - w) + ' 61 Q30 53 42 51 L58 51 Q70 53 ' + (72 + w) + ' 61 L' + (75 + w) + ' 79Z" fill="' + c.cloth + '" stroke="' + c.rim + '" stroke-width="2"/>' +
+      '<path d="M' + (28 - w) + ' 62 Q31 55 39 53 L36 66Z" fill="' + c.hi + '" fill-opacity=".45"/>';
+  }
+  function carrier(c) {
+    return '<path d="M36 53 L64 53 L66 77 L34 77Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="1.8"/>' +
+      '<g fill="' + c.gear + '" stroke="' + c.rim + '" stroke-width="1"><rect x="36" y="67" width="8.4" height="9.5" rx="1.2"/><rect x="45.8" y="67" width="8.4" height="9.5" rx="1.2"/><rect x="55.6" y="67" width="8.4" height="9.5" rx="1.2"/></g>' +
+      '<path d="M38 57 L62 57 M37.6 60.5 L62.4 60.5" stroke="' + c.dark + '" stroke-opacity=".5" stroke-width="1.4" stroke-dasharray="3 1.5"/>';
+  }
+  function draw(c) {
+    return {
+      // Rifleman: the round helmet keeps the pawn's round head
+      P: torso(c) + carrier(c) +
+        '<path d="M42 45 L58 45 L59 54 L41 54Z" fill="' + c.dark + '"/>' +
+        '<path d="M39 32 L61 32 L60 44 Q57 51 50 51 Q43 51 40 44Z" fill="' + c.dark + '" stroke="' + c.rim + '" stroke-width="1.5"/>' +
+        '<path d="M43 45.5 L57 45.5 M44.5 48 L55.5 48" stroke="' + c.gear + '" stroke-width="1.2"/>' +
+        '<rect x="33.2" y="31" width="7" height="12" rx="3" fill="' + c.gear + '" stroke="' + c.rim + '" stroke-width="1.5"/><rect x="59.8" y="31" width="7" height="12" rx="3" fill="' + c.gear + '" stroke="' + c.rim + '" stroke-width="1.5"/>' +
+        '<path d="M34 34 Q32 14 50 14 Q68 14 66 34 L60 34 L58 31 L42 31 L40 34Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="2"/>' +
+        '<path d="M38 27 Q38 18 47 16.8" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"/><path d="M36 28.5 L64 28.5" stroke="' + c.dark + '" stroke-opacity=".5" stroke-width="1.4"/>' +
+        '<rect x="46" y="17.5" width="8" height="7.5" rx="1.5" fill="' + c.metal + '"/><circle cx="50" cy="21.2" r="1.7" fill="' + c.trim + '"/>' +
+        '<rect x="39.5" y="33" width="21" height="8" rx="3.6" fill="' + c.metal + '"/><rect class="bz-glow" x="41.5" y="34.8" width="17" height="4.4" rx="2.2" fill="' + c.glow + '"/><path d="M43 36 L48 36" stroke="#fff" stroke-opacity=".8" stroke-width="1.2" stroke-linecap="round"/>' +
+        '<g class="bz-gun" style="transform-origin:46px 65px"><g transform="translate(46 65) rotate(-24)">' + rifle(c) + '</g></g>' +
+        '<g fill="' + c.dark + '" stroke="' + c.rim + '" stroke-width="1.3"><rect x="37" y="65.5" width="9" height="8" rx="3.5" transform="rotate(-24 41 69)"/><rect x="56.5" y="56.5" width="9" height="8" rx="3.5" transform="rotate(-24 61 60)"/></g>' + base(c),
+      // Sniper: the pointed ghillie hood is the bishop's hat, the long rifle lies on the diagonal
+      B: '<path d="M21 79 L25 62 Q29 53 40 50 L60 50 Q71 53 75 62 L79 79 L73 76 L69 80 L63 76 L57 80 L50 76 L43 80 L37 76 L31 80 L27 76Z" fill="' + c.cloth + '" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M50 5 C40 13 31 25 31 39 L27 46 L33 46 L31 54 L38 51 L40 57 L46 53 L50 58 L54 53 L60 57 L62 51 L69 54 L67 46 L73 46 L69 39 C69 25 60 13 50 5Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"/>' +
+        '<g stroke="' + c.gear + '" stroke-width="2" stroke-linecap="round" fill="none"><path d="M44 14 L41 21 M53 12 L56 19 M37 25 L35 32 M61 24 L64 31 M48 19 L47 24 M35 38 L32 43 M66 38 L68 43 M30 66 L28 72 M70 66 L73 72 M37 68 L35 74"/></g>' +
+        '<path d="M46 10 C39 17 35.5 24 34.8 31" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>' +
+        '<path d="M50 23 C42 25 38 31 38.5 39 Q41 48 50 49 Q59 48 61.5 39 C62 31 58 25 50 23Z" fill="' + c.dark + '" stroke="' + c.rim + '" stroke-width="1.4"/>' +
+        '<circle class="bz-glow" cx="55" cy="35.5" r="3.7" fill="' + c.glow + '"/><circle cx="54" cy="34.3" r="1.2" fill="#fff"/><path d="M42 36 L47 36" stroke="' + c.edge + '" stroke-opacity=".7" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<g class="bz-gun" style="transform-origin:42px 68px"><g transform="translate(42 68) rotate(-45)">' + rifle(c, true) + '</g></g>' +
+        '<g fill="' + c.dark + '" stroke="' + c.rim + '" stroke-width="1.3"><rect x="33" y="68" width="9" height="8" rx="3.5"/><rect x="51" y="52" width="9" height="8" rx="3.5"/></g>' + base(c),
+      // Battle tank: the armour blocks on the turret are the rook's battlements
+      R: '<g class="bz-gun" style="transform-origin:46px 44px"><g stroke="' + c.rim + '" stroke-width="1.8"><rect x="62" y="37.5" width="30" height="6" rx="1.5" fill="' + c.mid + '"/><rect x="72" y="36.3" width="7" height="8.4" rx="1.5" fill="' + c.gear + '"/><rect x="90" y="35.6" width="7" height="9.8" rx="1.5" fill="' + c.metal + '"/></g></g>' +
+        '<path d="M22 21 L22 5" stroke="' + c.metal + '" stroke-width="1.8"/><circle class="bz-glow" cx="22" cy="5" r="1.8" fill="' + c.glow + '"/>' +
+        '<g fill="url(#a)" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"><rect x="19" y="16" width="13" height="16" rx="1.5"/><rect x="38" y="16" width="13" height="16" rx="1.5"/><rect x="57" y="16" width="13" height="16" rx="1.5"/><path d="M15 54 L17 28 L70 28 L78 40 L73 54Z"/><path d="M8 66 L15 52 L83 52 L93 61 L90 70 L10 70Z"/></g>' +
+        '<g fill="#fff" fill-opacity=".35"><rect x="21" y="18" width="9" height="2.5"/><rect x="40" y="18" width="9" height="2.5"/><rect x="59" y="18" width="9" height="2.5"/><path d="M18.5 30.5 L68 30.5 L69.5 33 L18.3 33Z"/><path d="M17 54.5 L81 54.5 L83 56.5 L16 56.5Z"/></g>' +
+        '<g stroke="' + c.dark + '" stroke-opacity=".6" stroke-width="1.4" fill="none"><path d="M33 34 L32 50 M50 34 L50 50 M17 42 L74 42 M35 57 L34 66 M62 57 L64 66"/></g>' +
+        '<rect x="54" y="35.5" width="12" height="8" rx="1.5" fill="' + c.metal + '"/><rect class="bz-glow" x="56" y="37.5" width="8" height="3.6" rx="1.2" fill="' + c.glow + '"/><path d="M22 38 L27 33.5 L32 38 M22 42 L27 37.5 L32 42" fill="none" stroke="' + c.trim + '" stroke-width="1.8" transform="translate(-1 9) scale(.96)"/>' +
+        '<rect x="8" y="64" width="84" height="19" rx="9.5" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/><rect x="10.5" y="66.5" width="79" height="14" rx="7" fill="none" stroke="' + c.gear + '" stroke-width="2.2" stroke-dasharray="4 2.2"/>' +
+        '<g fill="' + c.lo + '" stroke="' + c.rim + '" stroke-width="1.6"><circle cx="19" cy="73.5" r="5.4"/><circle cx="34.5" cy="73.5" r="5.4"/><circle cx="50" cy="73.5" r="5.4"/><circle cx="65.5" cy="73.5" r="5.4"/><circle cx="81" cy="73.5" r="5.4"/></g>' +
+        '<g fill="' + c.edge + '" fill-opacity=".8"><circle cx="19" cy="73.5" r="1.7"/><circle cx="34.5" cy="73.5" r="1.7"/><circle cx="50" cy="73.5" r="1.7"/><circle cx="65.5" cy="73.5" r="1.7"/><circle cx="81" cy="73.5" r="1.7"/></g>' +
+        '<path d="M22 85 L78 85 L74 92 L26 92Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/><rect class="bz-glow" x="33" y="87.2" width="34" height="2.6" rx="1.3" fill="' + c.glow + '"/>',
+      // Attack helicopter: the only unit that flies over others, with its nose to the left like a knight
+      N: '<ellipse cx="46" cy="79" rx="26" ry="3" fill="#000" fill-opacity=".35"/><path d="M34 78 L40 66 L58 66 L64 78Z" fill="' + c.glow + '" fill-opacity=".13"/>' +
+        '<path d="M58 34 L88 30 L91 17 L97 15 L96 38 L88 41 L64 50Z" fill="' + c.mid + '" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"/><path d="M63 37 L88 32.5" stroke="#fff" stroke-opacity=".4" stroke-width="1.6"/>' +
+        '<g class="bz-tail" style="transform-origin:93px 20px"><path d="M93 9 L93 31 M82 20 L104 20" stroke="' + c.metal + '" stroke-width="2.4" stroke-linecap="round"/></g><circle cx="93" cy="20" r="2.6" fill="' + c.trim + '"/>' +
+        '<path d="M6 50 Q8 41 20 37 L31 27 Q35 23 42 23 L60 24 Q69 26 71 36 L69 51 Q64 60 50 61 L22 61 Q9 60 6 50Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+        '<path d="M9 48 Q11 42 21 39 L25 35 L25 49 L10 51Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="1.4"/><path d="M28 32.5 L34 27 Q36 25.6 41 25.6 L41 45 L28 48Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="1.4"/>' +
+        '<path class="bz-glow" d="M12 47 Q14 43 22.5 40.5 L22.5 44 Q15 45 12 47Z" fill="' + c.glow + '"/><path class="bz-glow" d="M30.5 33.5 L36 28.6 L38.5 28.4 L38.5 33 Q34 34.5 30.5 38Z" fill="' + c.glow + '"/>' +
+        '<path d="M46 27 L62 28 M46 31.5 L66 32.5" stroke="' + c.dark + '" stroke-opacity=".5" stroke-width="1.6"/><path d="M61 37 L64 41.5 L58 41.5Z" fill="' + c.trim + '"/>' +
+        '<g stroke="' + c.rim + '" stroke-width="1.6"><path d="M40 45 L60 45 L63 50 L38 50Z" fill="' + c.gear + '"/><rect x="31" y="50" width="25" height="8" rx="4" fill="' + c.metal + '"/></g><g fill="' + c.trim + '"><circle cx="34.5" cy="52.7" r="1.2"/><circle cx="34.5" cy="55.6" r="1.2"/></g>' +
+        '<g class="bz-gun" style="transform-origin:20px 61px"><rect x="1" y="62" width="19" height="3.6" rx="1.2" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="1.2"/><circle cx="20" cy="62.5" r="5" fill="' + c.gear + '" stroke="' + c.rim + '" stroke-width="1.5"/></g>' +
+        '<path d="M36 61 L33 68 M57 60 L60 68 M26 69 L68 69" stroke="' + c.metal + '" stroke-width="2.6" stroke-linecap="round" fill="none"/>' +
+        '<rect x="48" y="14" width="5" height="10" fill="' + c.metal + '"/><rect x="43" y="19" width="15" height="6" rx="2" fill="' + c.gear + '" stroke="' + c.rim + '" stroke-width="1.4"/>' +
+        '<g class="bz-rotor" style="transform-origin:50.5px 13px"><path d="M2 12 L48 11 L48 15 L2 14.5Z M99 12 L53 11 L53 15 L99 14.5Z" fill="' + c.metal + '" stroke="' + c.halo + '" stroke-opacity=".5" stroke-width=".8"/><path d="M2 12 L9 12 L9 14.5 L2 14.5Z M99 12 L92 12 L92 14.5 L99 14.5Z" fill="' + c.trim + '"/></g><circle cx="50.5" cy="12.8" r="3.4" fill="' + c.metal + '"/>' + base(c),
+      // Strike jet: nose and four missiles are the five points of the queen's crown
+      Q: '<ellipse cx="50" cy="80" rx="28" ry="3" fill="#000" fill-opacity=".35"/>' +
+        '<g class="bz-flame"><path class="bz-glow" d="M40 71 L48 71 L44 85Z M52 71 L60 71 L56 85Z" fill="' + c.trim + '"/><path d="M42 71 L46 71 L44 79Z M54 71 L58 71 L56 79Z" fill="#fff" fill-opacity=".85"/></g>' +
+        '<g stroke="' + c.rim + '" stroke-width="1.3" stroke-linejoin="round" fill="' + c.metal + '"><path d="M9 29 L12 20 L15 29 L15 58 L9 58Z M85 29 L88 20 L91 29 L91 58 L85 58Z M25 24 L28 15 L31 24 L31 50 L25 50Z M69 24 L72 15 L75 24 L75 50 L69 50Z"/></g>' +
+        '<g fill="' + c.trim + '"><path d="M9.6 29 L12 21.8 L14.4 29Z M85.6 29 L88 21.8 L90.4 29Z M25.6 24 L28 16.8 L30.4 24Z M69.6 24 L72 16.8 L74.4 24Z"/></g>' +
+        '<path d="M50 3 L56 18 L59 34 L94 59 L94 66 L62 62 L62 66 L75 76 L75 80 L56 74 L50 76 L44 74 L25 80 L25 76 L38 66 L38 62 L6 66 L6 59 L41 34 L44 18Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+        '<path d="M50 3 L44 18 L41 34 L6 59 L6 62 L42 42 L47 20Z" fill="#fff" fill-opacity=".28"/>' +
+        '<g stroke="' + c.dark + '" stroke-opacity=".55" stroke-width="1.4" fill="none"><path d="M43 36 L41 64 M57 36 L59 64 M20 58 L35 50 M80 58 L65 50 M50 42 L50 70"/></g>' +
+        '<path d="M50 14 Q55 22 54 33 Q50 37 46 33 Q45 22 50 14Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="1.3"/><path class="bz-glow" d="M50 17 Q53 23 52.3 30 Q50 32 47.7 30 Q47 23 50 17Z" fill="' + c.glow + '"/><path d="M49 20 Q48 24 48.6 28" stroke="#fff" stroke-opacity=".8" stroke-width="1.3" fill="none"/>' +
+        '<path d="M50 47 L52 52 L57 52.3 L53 55.5 L54.4 60.5 L50 57.6 L45.6 60.5 L47 55.5 L43 52.3 L48 52Z" fill="' + c.trim + '" stroke="' + c.rim + '" stroke-width="1"/>' + base(c),
+      // Commander: beret, gold shoulder boards, and a radio mast in the shape of the king's cross
+      K: '<rect x="63" y="36" width="13" height="24" rx="2" fill="' + c.gear + '" stroke="' + c.rim + '" stroke-width="1.6"/>' +
+        '<g stroke-linecap="square"><path d="M50 2 L50 17 M43.5 7 L56.5 7" stroke="' + c.rim + '" stroke-width="7"/><path d="M50 2.5 L50 17 M44 7 L56 7" stroke="' + c.trim + '" stroke-width="3.8"/></g>' +
+        torso(c, 4) + '<path d="M38 52 L50 64 L62 52 L66 78 L34 78Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="1.8" stroke-linejoin="round"/><path d="M50 64 L50 78" stroke="' + c.dark + '" stroke-width="1.6"/>' +
+        '<g fill="' + c.trim + '" stroke="' + c.rim + '" stroke-width="1.3"><path d="M22.5 61 Q25 53.5 37 52 L38 57 Q29 59 26 65Z M77.5 61 Q75 53.5 63 52 L62 57 Q71 59 74 65Z"/></g>' +
+        '<g fill="' + c.trim + '"><rect x="37" y="66" width="4" height="4"/><rect x="42" y="66" width="4" height="4"/><rect x="37" y="71" width="4" height="4"/><rect x="42" y="71" width="4" height="4"/></g>' +
+        '<path d="M42 44 L58 44 L60 54 L50 62 L40 54Z" fill="' + c.dark + '"/><path d="M38 30 L62 30 L61 43 Q58 52 50 52 Q42 52 39 43Z" fill="' + (c.glow === '#35d6ff' ? '#c99a72' : '#8a6248') + '" stroke="' + c.rim + '" stroke-width="1.6"/>' +
+        '<path d="M43 46 Q50 42.5 57 46 Q56 51.5 50 51.5 Q44 51.5 43 46Z" fill="' + c.dark + '" fill-opacity=".65"/><rect x="39" y="34" width="22" height="6.6" rx="2.6" fill="' + c.metal + '"/><path class="bz-glow" d="M41 35.5 L48.5 35.5 L47.5 39 L42 39Z M51.5 35.5 L59 35.5 L58 39 L52.5 39Z" fill="' + c.glow + '"/>' +
+        '<path d="M34 31 Q30 17 47 15.5 Q66 13 71 23 Q74 30 65 31.5 Q50 28.5 34 33Z" fill="url(#a)" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"/><path d="M34.5 32.6 Q50 27.6 64.5 31.8" fill="none" stroke="' + c.dark + '" stroke-width="3"/><path d="M38 25 Q41 19.5 50 18.6" stroke="#fff" stroke-opacity=".45" stroke-width="2.2" fill="none" stroke-linecap="round"/>' +
+        '<path d="M43 20 L44.5 23.4 L48 23.6 L45.2 25.8 L46.2 29.2 L43 27.2 L39.8 29.2 L40.8 25.8 L38 23.6 L41.5 23.4Z" fill="' + c.trim + '" stroke="' + c.rim + '" stroke-width=".7"/>' +
+        '<g class="bz-gun" style="transform-origin:62px 68px"><g transform="translate(66 65) rotate(-12)" stroke="' + c.rim + '" stroke-width="1.3"><rect x="-3" y="-3.5" width="24" height="7" rx="1.5" fill="' + c.metal + '"/><path d="M-2 3 L5 3 L3 13 L-4 13Z" fill="' + c.gear + '"/><rect class="bz-glow" x="12" y="4" width="7" height="2.6" rx="1" fill="' + c.glow + '"/></g></g><rect x="59" y="66" width="10" height="9" rx="3.8" fill="' + c.dark + '" stroke="' + c.rim + '" stroke-width="1.3"/>' + base(c)
+    };
+  }
+  var out = {};
+  ['w', 'b'].forEach(function(side) {
+    var c = look[side], shapes = draw(c);
+    Object.keys(shapes).forEach(function(t) {
+      out[side + t] = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="-1 -2 102 99" style="overflow:visible; filter:drop-shadow(0 0 1px ' + c.halo + ')">' +
+        '<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c.hi + '"/><stop offset=".45" stop-color="' + c.mid + '"/><stop offset="1" stop-color="' + c.lo + '"/></linearGradient></defs>' + shapes[t] + '</svg>';
+    });
+  });
+  return out;
+}
+var BATTLE_PIECE_SVG = battleBuildPieces();
+
+// The coach in the Battle-Zone theme: the same robot with a helmet and a headset.
+var BATTLE_ROBOT_SVG = DUO_ROBOT_SVG.replace('</svg>',
+  '<path d="M12 45 Q8 12 50 12 Q92 12 88 45 L80 45 L77 36 L23 36 L20 45Z" fill="#8d8160" stroke="#2f2a1e" stroke-width="3.5"/>' +
+  '<path d="M22 28 Q30 17 46 16" stroke="#fff" stroke-opacity=".45" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M16 32 L84 32" stroke="#4d4635" stroke-width="2.5"/>' +
+  '<rect x="42" y="15" width="16" height="13" rx="3" fill="#3a4046"/><circle cx="50" cy="21.5" r="3" fill="#e8b93c"/>' +
+  '<rect x="5" y="40" width="14" height="22" rx="6" fill="#3a4046" stroke="#0b0e10" stroke-width="2.5"/><rect x="81" y="40" width="14" height="22" rx="6" fill="#3a4046" stroke="#0b0e10" stroke-width="2.5"/>' +
+  '<path d="M12 62 Q14 74 34 72" stroke="#3a4046" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="36" cy="71.5" r="4" fill="#0b0e10"/></svg>');
+/* BOARD PART END battle-pieces.js */
+
 var pieceSvgUid = 0;
 function pieceSvg(piece) {
   var key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
-  var raw = (duoThemeOn ? (duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
+  var raw = (duoThemeOn ? (duoThemeId === 3 ? BATTLE_PIECE_SVG : duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
   if (!raw) return '';
   pieceSvgUid += 1;
   var uid = 'pg' + pieceSvgUid;
@@ -4933,6 +5118,7 @@ function duoTick() {
   duoUpdateBanner();
 }
 var duoBannerKey = '';
+var BATTLE_END_TITLES = { win: 'Mission complete: checkmate!', loss: 'Mission failed: checkmate', draw: 'Ceasefire: draw' };  // #4457
 function duoUpdateBanner() {
   var banner = duoEl('duoBanner');
   if (!banner) return;
@@ -4944,7 +5130,7 @@ function duoUpdateBanner() {
   duoBannerKey = key;
   banner.className = end.kind === 'loss' ? 'duoLoss' : end.kind === 'draw' ? 'duoDraw' : '';
   duoEl('duoBannerBadge').textContent = end.kind === 'loss' ? '\u2715' : end.kind === 'draw' ? '=' : '\u2713';
-  duoEl('duoBannerText').textContent = end.title;
+  duoEl('duoBannerText').textContent = duoThemeId === 3 ? BATTLE_END_TITLES[end.kind] : end.title;
   banner.hidden = false;
   duoSay(end.say);
 }
@@ -4962,22 +5148,23 @@ function duoOnPlayerMove(move, fenBefore) {
   }
 }
 function duoSetTheme(id) {
-  id = id === 1 || id === 2 ? id : 0;
+  id = id === 1 || id === 2 || id === 3 ? id : 0;
   if (id === duoThemeId) return;
   var on = id > 0;
   var wasOn = duoThemeOn;
   duoThemeId = id;
   duoThemeOn = on;
-  var c = id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
+  var c = id === 3 ? BATTLE_COLORS : id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
   LIGHT_SQUARE = c.light; DARK_SQUARE = c.dark; HIGHLIGHT_COLOR = c.highlight;
   document.body.classList.toggle('duoTheme', on);
-  document.body.classList.toggle('agentTheme', id === 2);
+  document.body.style.setProperty('--board-frame', c.frame || '');
+  if (id === 3) document.body.dataset.boardTheme = 'battle'; else delete document.body.dataset.boardTheme;
   var header = duoEl('duoHeader');
   if (header) header.hidden = !on;
   if (!on) duoUpdateBanner();
+  var robot = duoEl('duoRobot');
+  if (on && robot) robot.innerHTML = id === 3 ? BATTLE_ROBOT_SVG : DUO_ROBOT_SVG;
   if (on && !wasOn) {
-    var robot = duoEl('duoRobot');
-    if (robot) robot.innerHTML = DUO_ROBOT_SVG;
     duoResetRun();
     duoSay(DUO_GREETING);
     if (duoTimer === null) duoTimer = setInterval(duoTick, 250);
@@ -4989,6 +5176,242 @@ function duoSetTheme(id) {
 if (duoEl('duoContinueBtn')) duoEl('duoContinueBtn').onclick = function() { duoEl('duoBanner').hidden = true; };  // stays dismissed until the position changes
 /* TASK_3760_DUO_UI_END */
 /* BOARD PART END coach-bubble.js */
+
+/* BOARD PART battle-effects.js - do not edit here: edit skills/chess-coach/board/battle-effects.js, then run node skills/chess-coach/scripts/build-board.js */
+// The Battle-Zone theme's captures (Michael, 2026-12-23, #4457). The move itself is played and drawn at once, as in every theme. What follows here
+// runs on a layer of its own above the board: the piece that captured is hidden on its new square while a copy of it aims, fires and drives
+// there. So nothing waits for an effect: the board always shows and accepts the real position, and the next move ends the scene at once.
+// The drawing functions are pure (progress in, SVG text out); coordinates are 100 per square, from the top left of the board as it is shown.
+/* BATTLE_FX_START */
+var BATTLE_CAPTURE_MS = 700;
+var BATTLE_IMPACT = 0.4;                    // the share of the scene at which the shot arrives
+var BATTLE_GUN = { P: -24, B: -45, R: 0, K: -12, N: 180, Q: 0 };       // where each unit's weapon points as drawn, in degrees
+// The weak spot of each unit, in the coordinates of its drawing: visor, scope eye, vision slit, cockpit, sunglasses.
+var BATTLE_WEAK = { P: [50, 37], B: [55, 35.5], R: [60, 39], N: [34, 33], Q: [50, 24], K: [50, 37] };
+
+function battleClamp(v) { return Math.max(0, Math.min(1, v)); }
+function battleLerp(a, b, t) { return a + (b - a) * t; }
+function battleNoise(i) { var x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }   // the same "random" shapes every time
+function battleN(v) { return Math.round(v * 10) / 10; }
+// The weak spot as a share of the square's width and height: a piece fills 95.45% of its square, its drawing is 102 wide and 99 high.
+function battleWeakSpot(type) {
+  var w = BATTLE_WEAK[type];
+  return [0.5 + (w[0] + 1 - 51) * 0.9545 / 102, 0.5 + (w[1] + 2 - 49.5) * 0.9545 / 102];
+}
+// Did a pointer at (x, y), measured from the square's corner, hit the weak spot? 22% of the square wide, but at least 14 px (24 px for a finger).
+function battleHitsWeakSpot(type, x, y, size, touch) {
+  var w = battleWeakSpot(type);
+  return Math.hypot(x - w[0] * size, y - w[1] * size) <= Math.max(0.11 * size, touch ? 12 : 7);
+}
+function battleDot(x, y, r, fill, opacity) { return '<circle cx="' + battleN(x) + '" cy="' + battleN(y) + '" r="' + battleN(Math.max(0, r)) + '" fill="' + fill + '" fill-opacity="' + battleClamp(opacity).toFixed(2) + '"/>'; }
+function battleLine(a, b, color, width, opacity) {
+  return '<path d="M' + battleN(a[0]) + ' ' + battleN(a[1]) + 'L' + battleN(b[0]) + ' ' + battleN(b[1]) + '" stroke="' + color + '" stroke-width="' + width.toFixed(1) + '" stroke-opacity="' + battleClamp(opacity).toFixed(2) + '" stroke-linecap="round" fill="none"/>';
+}
+function battleRing(x, y, r, color, width, opacity) { return '<circle cx="' + battleN(x) + '" cy="' + battleN(y) + '" r="' + battleN(r) + '" fill="none" stroke="' + color + '" stroke-width="' + width.toFixed(1) + '" stroke-opacity="' + battleClamp(opacity).toFixed(2) + '"/>'; }
+function battleBoom(x, y, s, p, seed) {
+  if (p <= 0 || p >= 1) return '';
+  var o = '', q = 1 - Math.pow(1 - p, 3), i, a, r;
+  for (i = 0; i < 9; i++) { a = i * 0.7 + battleNoise(i + seed); r = s * (0.12 + 0.42 * q) * (0.6 + 0.6 * battleNoise(i * 3 + seed)); o += battleDot(x + Math.cos(a) * r, y + Math.sin(a) * r - s * 0.25 * p, s * (0.12 + 0.2 * q) * (0.7 + 0.5 * battleNoise(i + 9 * seed)), '#2b2622', 0.62 * (1 - p) * battleClamp(p * 6)); }
+  for (i = 0; i < 10; i++) { a = i * 0.628 + battleNoise(i * 7 + seed) * 0.6; r = s * 0.36 * q * (0.5 + 0.7 * battleNoise(i * 5 + seed)); o += battleDot(x + Math.cos(a) * r, y + Math.sin(a) * r, s * 0.23 * (1 - p * 0.75) * (0.6 + 0.6 * battleNoise(i * 2 + seed)), ['#ff6a1f', '#ff9a2b', '#ffc94d', '#f2441d'][i % 4], 1.25 - p * 1.5); }
+  o += battleDot(x, y, s * 0.27 * (1 - p), '#fff6d0', 1.3 - p * 2.2) + battleRing(x, y, s * (0.15 + 0.72 * q), '#ffe3a1', s * 0.06 * (1 - p) + 0.4, 0.9 * (1 - p));
+  for (i = 0; i < 12; i++) {
+    a = i * 0.5236 + battleNoise(i * 11 + seed) * 0.5; r = s * (0.25 + 0.62 * q) * (0.8 + 0.4 * battleNoise(i * 13 + seed));
+    var fall = s * 0.25 * p * p, back = r - s * 0.13 * (1 - p);
+    o += battleLine([x + Math.cos(a) * back, y + Math.sin(a) * back + fall], [x + Math.cos(a) * r, y + Math.sin(a) * r + fall], i % 3 ? '#ffd36b' : '#3a322b', i % 3 ? 2 : 4.5, 1 - p);
+  }
+  return o;
+}
+function battleFlash(p, angle, scale) {
+  return '<g transform="translate(' + battleN(p[0]) + ' ' + battleN(p[1]) + ') rotate(' + battleN(angle * 180 / Math.PI) + ') scale(' + scale.toFixed(2) + ')"><path d="M0 0L10 -8L16 -3L36 0L16 3L10 8Z" fill="#ffb62e"/><path d="M0 0L8 -4L22 0L8 4Z" fill="#fffbe0"/><circle r="15" fill="#ffd36b" fill-opacity=".28"/></g>';
+}
+// The red corners round a target; k = half their width.
+function battleLock(x, y, k) {
+  var c = k * 0.38, d = '';
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(q) { d += 'M' + battleN(x + q[0] * k) + ' ' + battleN(y + q[1] * (k - c)) + 'V' + battleN(y + q[1] * k) + 'H' + battleN(x + q[0] * (k - c)); });
+  return '<path class="bzLock" d="' + d + '" fill="none" stroke="#ff4a2e" stroke-width="5"/>';
+}
+function battleSight(x, y, r) {
+  return '<path class="bzSpot" d="M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0M' + x + ' ' + (y - r - 5) + 'v9M' + x + ' ' + (y + r + 5) + 'v-9M' + (x - r - 5) + ' ' + y + 'h9M' + (x + r + 5) + ' ' + y + 'h-9" fill="none" stroke="#ffd23c" stroke-width="2.6"/>';
+}
+// What marks a square the picked unit may go to: arrows on a free one, the red corners and the weak spot on a target (type: the unit there).
+function battleTargetSvg(type) {
+  var w = type ? battleWeakSpot(type) : null;
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">' + (type ? battleLock(50, 50, 44) + battleSight(battleN(w[0] * 100), battleN(w[1] * 100), 11)
+    : '<path d="M35 56L50 41L65 56M35 70L50 55L65 70" fill="none" stroke="#14181a" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M35 56L50 41L65 56M35 70L50 55L65 70" fill="none" stroke="#35d6ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>') + '</svg>';
+}
+// One moment of a capture. type: the capturing unit; A, B: the centres of its old and new square; t: 0 to 1; head: null, or { type, color } of
+// the unit that is hit on its weak spot. -> { svg, dx, dy, lift, gun (degrees), mirror, target (still standing?), shake }.
+function battleScene(type, A, B, t, head) {
+  var W = B;
+  if (head) { var w = battleWeakSpot(head.type); W = [B[0] - 50 + w[0] * 100, B[1] - 50 + w[1] * 100]; }
+  var ang = Math.atan2(B[1] - A[1], B[0] - A[0]), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = Math.cos(ang), uy = Math.sin(ang);
+  var at = function(d, side) { return [A[0] + ux * d - uy * (side || 0), A[1] + uy * d + ux * (side || 0)]; };
+  var aim = battleClamp(t / 0.24), fire = battleClamp((t - 0.24) / 0.18), hit = battleClamp((t - BATTLE_IMPACT) / 0.6), go = battleClamp((t - 0.68) / 0.26), ease = 1 - Math.pow(1 - go, 3);
+  var out = { svg: '', dx: (B[0] - A[0]) * ease, dy: (B[1] - A[1]) * ease, lift: 0, gun: 0, mirror: false, target: hit < 0.08, shake: 0 }, o = '', i, f, m;
+  out.mirror = type === 'N' ? ux > 0.01 : ux < -0.01;
+  var turn = (out.mirror ? 180 - ang * 180 / Math.PI : ang * 180 / Math.PI) - BATTLE_GUN[type];
+  out.gun = type === 'Q' ? 0 : (((turn + 540) % 360) + 360) % 360 - 180;
+  out.gun *= aim * (1 - go);
+  if (t < 0.42) o += battleLock(B[0], B[1], 41 + 14 * (1 - aim));
+  if (type === 'N') { out.lift = Math.sin(Math.PI * battleClamp((t - 0.06) / 0.88)); f = 0.45 * battleClamp((t - 0.08) / 0.32) + 0.55 * ease; out.dx = (B[0] - A[0]) * f; out.dy = (B[1] - A[1]) * f; }
+  if (type === 'Q') out.lift = battleClamp(t / 0.15) * (1 - battleClamp((t - 0.86) / 0.14));
+  if (head) {   // one precise shot, whoever fires it; glass and sparks, and the helmet or cap of a soldier flies off
+    var from = at(type === 'R' ? 60 : 44), dir = Math.atan2(W[1] - from[1], W[0] - from[0]);
+    if (t < 0.42) o += battleSight(battleN(W[0]), battleN(W[1]), 11) + battleLine(from, [battleLerp(from[0], W[0], aim), battleLerp(from[1], W[1], aim)], '#ffd23c', 1.8, 0.9);
+    if (fire > 0 && fire < 1) o += battleFlash(from, dir, 1.2);
+    if (fire > 0 && hit < 1) o += battleLine(from, [battleLerp(from[0], W[0], battleClamp(fire * 2)), battleLerp(from[1], W[1], battleClamp(fire * 2))], '#fff3b8', 3 + 5 * hit, 0.9 * (1 - hit * 1.6));
+    if (hit > 0 && hit < 1) {
+      var fade = 1 - hit, glow = head.color === 'w' ? '#35d6ff' : '#ff5130';
+      for (i = 0; i < 16; i++) {
+        var a = i * 0.393 + 0.2, r = (14 + 56 * (1 - fade * fade)) * (0.6 + 0.1 * ((i * 7) % 5));
+        o += '<path d="M0 -6L4 5L-4 3Z" transform="translate(' + battleN(W[0] + Math.cos(a) * r) + ' ' + battleN(W[1] + Math.sin(a) * r + 18 * hit * hit) + ') rotate(' + battleN(i * 50 + hit * 300) + ')" fill="' + (i % 3 ? '#ffd23c' : glow) + '" fill-opacity="' + fade.toFixed(2) + '"/>';
+      }
+      o += battleRing(W[0], W[1], 8 + 46 * hit, '#ffd23c', 6 * fade, 1) + battleDot(W[0], W[1], 20 * fade, '#fffbe0', 1);
+      if (head.type === 'P' || head.type === 'K') o += '<g transform="translate(' + battleN(W[0] + 44 * hit) + ' ' + battleN(W[1] - 10 - 95 * hit + 95 * hit * hit) + ') rotate(' + battleN(hit * 300) + ') scale(.85)" opacity="' + battleClamp(2 - hit * 2).toFixed(2) + '"><path d="M-16 6Q-18 -13 0 -13Q18 -13 16 6Z" fill="' + (head.color === 'w' ? '#dccfae' : '#3d4850') + '" stroke="#0b0e10" stroke-width="2"/></g>';
+      else o += battleBoom(B[0], B[1], 60, hit, 4);
+    }
+  } else {
+    if (type === 'P') for (i = 0; i < 3; i++) { f = battleClamp((t - 0.24 - i * 0.045) / 0.08); if (f > 0 && f < 1) { if (f < 0.5) o += battleFlash(at(36), ang, 0.75); o += battleLine(at(Math.max(38, battleLerp(6, L - 34, f))), at(battleLerp(40, L, f)), '#ffe27a', 3.6, 1); } }
+    if (type === 'B') {
+      m = at(48); f = battleClamp(fire * 3);
+      if (t < 0.42) o += battleLine(m, [battleLerp(m[0], B[0], aim), battleLerp(m[1], B[1], aim)], '#ff4a2e', 1.8, 0.9);
+      if (fire > 0 && fire < 1) o += battleFlash(m, ang, 1.15 * (1 - fire * 0.6));
+      if (fire > 0) o += battleLine(m, [battleLerp(m[0], B[0], f), battleLerp(m[1], B[1], f)], '#fff', 2 + 6 * battleClamp((t - 0.24) / 0.4), 0.75 * (1 - battleClamp((t - 0.24) / 0.4)));
+    }
+    if (type === 'R') {
+      if (fire > 0 && fire < 1) o += battleFlash(at(62), ang, 2 * (1 - fire * 0.5)) + battleLine(at(battleLerp(60, L, Math.max(0, fire - 0.35))), at(battleLerp(60, L, fire)), '#ffd36b', 9, 0.75);
+      f = Math.sin(Math.PI * battleClamp((t - 0.24) / 0.2)) * 9; out.dx -= ux * f; out.dy -= uy * f;   // recoil
+    }
+    if (type === 'N') [-8, 8].forEach(function(side, n) {
+      f = battleClamp((t - 0.25 - n * 0.035) / 0.14); if (f <= 0 || f >= 1) return;
+      var h = [A[0] + (B[0] - A[0]) * 0.45 + side, A[1] + (B[1] - A[1]) * 0.45 - 20], p = [battleLerp(h[0], B[0], f), battleLerp(h[1], B[1], f)];
+      o += battleLine(h, p, '#e8e2d4', 6, 0.6) + battleDot(p[0], p[1], 5, '#ff9a2b', 1);
+    });
+    if (type === 'Q') [-1, 1].forEach(function(side, n) {
+      f = battleClamp((t - 0.18 - n * 0.03) / 0.2); if (f <= 0 || hit >= 1) return;
+      var d = '', p, q;
+      for (i = 0; i <= 12; i++) { q = f * i / 12; p = at(battleLerp(20, L, q), side * Math.sin(Math.PI * q) * (34 + L * 0.07)); d += (i ? 'L' : 'M') + battleN(p[0]) + ' ' + battleN(p[1]); }
+      o += '<path d="' + d + '" fill="none" stroke="#f1ece0" stroke-width="7" stroke-opacity="' + (0.65 * (1 - hit)).toFixed(2) + '" stroke-linecap="round"/>' + (f < 1 ? battleDot(p[0], p[1], 6.5, '#ff9a2b', 1) : '');
+    });
+    if (type === 'K') {
+      f = battleClamp((t - 0.18) / 0.22);
+      if (t < 0.42) o += battleLine(A, B, '#ff4a2e', 2, 0.8);
+      if (f > 0 && f < 1) { m = battleLerp(B[1] - 240, B[1], f); o += battleLine([B[0], m - 70], [B[0], m], '#f1ece0', 7, 0.6) + battleDot(B[0], m, 7, '#33302b', 1); }
+    }
+    o += battleBoom(B[0], B[1], { P: 62, B: 58, R: 118, N: 80, Q: 122, K: 92 }[type], hit, 5);
+    if (type === 'N') o += battleBoom(B[0] + 16, B[1] + 10, 64, battleClamp((hit - 0.08) / 0.92), 6);
+    if (type === 'Q') o += battleBoom(B[0] + 20, B[1] - 18, 74, battleClamp((hit - 0.13) / 0.87), 7);
+    if ((type === 'R' || type === 'Q') && hit > 0 && hit < 0.4) out.shake = (1 - hit * 2.5) * 4;
+  }
+  out.svg = o;
+  return out;
+}
+/* BATTLE_FX_END */
+
+var battleEffects = 2;        // the "Battle effects" setting: 0 off, 1 light (no shaking), 2 full
+var battleSeenFen = null;     // the position of the last board drawing: one move further is a move to show
+var battleAim = null;         // { from, to, head, dropped }: how the player made the move that is being played
+var battleRuns = [];          // running scenes; only the newest still moves units, older ones fade out
+function battleOn() { return duoThemeId === 3; }
+
+function battleRemoveUnits(run) {
+  if (!run.units) return;
+  run.units = false; run.unit.remove(); run.victim.remove(); boardEl.style.transform = '';
+  var span = boardEl.querySelector('[data-square="' + run.move.to + '"] > span[data-from-square]');
+  if (span) span.style.visibility = '';
+}
+function battleEnd(run) { battleRemoveUnits(run); run.layer.remove(); battleRuns = battleRuns.filter(function(r) { return r !== run; }); }
+function battleStopAll() { battleRuns.slice().forEach(battleEnd); }
+function battleCentre(sq) {
+  var f = sq.charCodeAt(0) - 97, r = 8 - Number(sq[1]);
+  return [(flipped ? 7 - f : f) * 100 + 50, (flipped ? 7 - r : r) * 100 + 50];
+}
+function battleUnit(layer, piece, centre) {
+  var el = document.createElement('div');
+  el.style.cssText = 'position:absolute; width:12.5%; height:12.5%; padding:' + (12.5 * 0.02275) + '%; box-sizing:border-box; left:' + (centre[0] - 50) / 8 + '%; top:' + (centre[1] - 50) / 8 + '%;';
+  el.innerHTML = pieceSvg(piece);
+  layer.appendChild(el);
+  return el;
+}
+function battleStart(move, aim) {
+  var run = { move: move, flipped: flipped, start: performance.now(), skip: 0, units: true, dropped: !!(aim && aim.dropped) }, taken = capturedPieceSquare(move);
+  run.type = move.piece.toUpperCase(); run.from = battleCentre(move.from); run.to = battleCentre(move.to); run.hitAt = battleCentre(taken);
+  run.head = aim && aim.head ? { type: move.captured.toUpperCase(), color: move.color === 'w' ? 'b' : 'w' } : null;
+  var layer = run.layer = document.createElement('div');
+  layer.className = 'battleLayer'; layer.setAttribute('aria-hidden', 'true');
+  layer.dataset.unit = run.type; if (run.head) layer.dataset.headshot = 'true';
+  run.victim = battleUnit(layer, { type: move.captured, color: move.color === 'w' ? 'b' : 'w' }, run.hitAt);
+  run.unit = battleUnit(layer, { type: move.piece, color: move.color }, run.from);
+  run.gun = run.unit.querySelector('.bz-gun');
+  layer.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 800 800"></svg>' + (run.head ? '<b class="battleHeadshot">HEADSHOT</b>' : ''));
+  run.svg = layer.querySelector(':scope > svg');
+  if (run.head) { var label = layer.lastElementChild; label.style.left = Math.max(17, Math.min(83, run.hitAt[0] / 8)) + '%'; label.style.top = (run.hitAt[1] > 100 ? run.hitAt[1] - 75 : run.hitAt[1] + 75) / 8 + '%'; }
+  boardEl.parentElement.appendChild(layer);
+  battleRuns.push(run);
+  if (run.dropped) { run.skip = BATTLE_IMPACT; battleRemoveUnits(run); }   // the player has put the unit on its square by hand: it stays there, and only the hit is shown
+  battleFrame(run);
+}
+function battleFrame(run) {
+  if (battleRuns.indexOf(run) < 0) return;
+  var t = run.skip + (performance.now() - run.start) / BATTLE_CAPTURE_MS;
+  if (t >= 1) { battleEnd(run); return; }
+  var s = battleScene(run.type, run.from, run.hitAt, t, run.head);
+  run.svg.innerHTML = s.svg;
+  run.layer.classList.toggle('battleHit', t >= BATTLE_IMPACT);
+  if (run.units) {
+    var ep = run.hitAt !== run.to ? battleClamp((t - 0.68) / 0.26) : 0;   // en passant: the shot goes to one square, the unit to another
+    run.unit.style.transform = 'translate(' + battleN(s.dx + (run.to[0] - run.hitAt[0]) * ep) + '%,' + battleN(s.dy + (run.to[1] - run.hitAt[1]) * ep - s.lift * 14) + '%) scale(' + (s.mirror ? -1 : 1) * (1 + 0.14 * s.lift) + ',' + (1 + 0.14 * s.lift) + ')';
+    if (run.gun) run.gun.style.transform = 'rotate(' + battleN(s.gun) + 'deg)';
+    run.victim.style.visibility = s.target ? '' : 'hidden';
+    if (battleEffects === 2) boardEl.style.transform = s.shake > 0.3 ? 'translate(' + battleN(Math.sin(t * 160) * s.shake) + 'px,' + battleN(Math.cos(t * 130) * s.shake) + 'px)' : '';
+  }
+  requestAnimationFrame(function() { battleFrame(run); });
+}
+// The next move is on the board: the units of this scene are where they belong, and what is left of the blast fades out.
+function battleSettle(run) {
+  battleRemoveUnits(run);
+  var t = run.skip + (performance.now() - run.start) / BATTLE_CAPTURE_MS;
+  if (t < BATTLE_IMPACT) run.skip += BATTLE_IMPACT - t;
+}
+// Called at the end of every board drawing (renderBoard), which has replaced all pieces: shows a capture that was just played.
+function battleAfterRender(displayGame) {
+  var fen = displayGame.fen(), before = battleSeenFen;
+  battleSeenFen = isAtLive() ? fen : null;   // coming back from an earlier position is no new move
+  if (!battleOn() || !battleEffects || !isAtLive() || prefersReducedMotion() || document.hidden) { battleStopAll(); return; }
+  if (battleRuns.some(function(r) { return r.flipped !== flipped; })) battleStopAll();
+  if (fen !== before) {
+    var last = before && game.history().length ? game.history({ verbose: true }).pop() : null;
+    if (last && last.before === before && last.after === fen) {
+      battleRuns.forEach(battleSettle);
+      var aim = battleAim && battleAim.from === last.from && battleAim.to === last.to ? battleAim : null;
+      battleAim = null;
+      if (last.captured) battleStart(last, aim);
+    } else battleStopAll();
+  }
+  battleRuns.forEach(function(run) {
+    var span = run.units && boardEl.querySelector('[data-square="' + run.move.to + '"] > span[data-from-square]');
+    if (span) span.style.visibility = 'hidden';
+  });
+}
+function battleSpotUnder(sq, ev) {   // is the pointer on the weak spot of the unit on `sq`?
+  var piece = game.get(sq), cell = boardEl.querySelector('[data-square="' + sq + '"]');
+  if (!piece || !cell || !ev || typeof ev.clientX !== 'number') return false;
+  var box = cell.getBoundingClientRect();
+  return battleHitsWeakSpot(piece.type.toUpperCase(), ev.clientX - box.left, ev.clientY - box.top, box.width, ev.pointerType === 'touch');
+}
+// The player is about to make a move, by a click or by dropping the piece: remember how. It never changes the move.
+function battleTakeAim(from, to, ev, dropped) {
+  battleAim = battleOn() ? { from: from, to: to, head: battleSpotUnder(to, ev), dropped: dropped } : null;
+}
+// The sight turns gold while the pointer is on the weak spot of a target.
+document.addEventListener('mousemove', function(ev) {
+  if (!battleOn()) return;
+  var targets = boardEl.querySelectorAll('[data-battle-target]');
+  if (!targets.length) return;
+  var sq = squareAtPoint(ev.clientX, ev.clientY);
+  targets.forEach(function(el) { var own = el.parentElement.dataset.square; el.classList.toggle('battleAimed', own === sq && battleSpotUnder(own, ev)); });
+});
+/* BOARD PART END battle-effects.js */
 
 /* BUBBLE_FEEDBACK_START */
 // #3961: the "Feedback" link in every speech bubble. The message, position and mode are taken when the form opens, so the entry is about
@@ -5375,6 +5798,9 @@ function snapGhostToSquare(ghost, sq) {
 var boardArrows = [];       // [{ from, to, color, fen }] (a circle has from === to)
 var arrowDrag = null;       // { from, to, color, fen, startX, startY, moved } while the right button is down
 var ARROW_COLORS = { green: 'rgb(21, 120, 27)', red: 'rgb(180, 30, 30)', blue: 'rgb(30, 90, 190)', gold: 'rgb(212, 160, 20)' };
+var ARROW_COLORS_DARK = { green: 'rgb(90, 210, 90)', red: 'rgb(255, 125, 125)', blue: 'rgb(110, 170, 255)', gold: 'rgb(230, 180, 50)' };  // for the dark AgentChess squares (#4396)
+var ARROW_COLORS_BATTLE = { green: 'rgb(0, 62, 14)', red: 'rgb(122, 0, 0)', blue: 'rgb(0, 30, 130)', gold: 'rgb(255, 232, 130)' };  // for sand and olive (#4457)
+function arrowColor(name) { return (duoThemeId === 3 ? ARROW_COLORS_BATTLE : duoThemeId === 2 ? ARROW_COLORS_DARK : ARROW_COLORS)[name]; }
 function arrowColorName(ev) { return ev.ctrlKey ? 'red' : ev.altKey ? 'blue' : ev.shiftKey ? 'gold' : 'green'; }
 function arrowGeometry(from, to) {
   var a = boardEl.querySelector('[data-square="' + from + '"]'), b = boardEl.querySelector('[data-square="' + to + '"]');
@@ -5426,7 +5852,7 @@ function drawBoardArrow(fen) {
       circle.setAttribute('cy', cell.offsetTop + size / 2);
       circle.setAttribute('r', size * 0.38);
       circle.setAttribute('fill', 'none');
-      circle.setAttribute('stroke', ARROW_COLORS[sh.circle.color]);
+      circle.setAttribute('stroke', arrowColor(sh.circle.color));
       circle.setAttribute('stroke-width', size * 0.11);
       circle.setAttribute('stroke-opacity', '0.85');
       svg.appendChild(circle);
@@ -5438,7 +5864,7 @@ function drawBoardArrow(fen) {
     poly.setAttribute('data-to', sh.arrow.to);
     poly.setAttribute('data-color', sh.arrow.color);
     poly.setAttribute('points', sh.points);
-    poly.setAttribute('fill', ARROW_COLORS[sh.arrow.color]);
+    poly.setAttribute('fill', arrowColor(sh.arrow.color));
     poly.setAttribute('fill-opacity', '0.75');
     svg.appendChild(poly);
   });
@@ -5514,6 +5940,7 @@ function onCustomDragUp(ev) {
     renderBoard();
     return;
   }
+  battleTakeAim(fromSq, dropSq, ev, true);  // #4457
   snapGhostToSquare(ghost, dropSq);  // the piece is visibly on its target now
   dropPending = true;
   var trainAtDrop = train, fenAtDrop = game.fen();
@@ -5614,8 +6041,10 @@ var USER_SETTINGS = [
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
   { key: 'agentResigns', label: 'Agent-chess may resign', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train, spar games: when agent-chess is hopelessly behind for three moves in a row it resigns. Turn this off to always play on until checkmate or a draw.' },
-  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 2, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess'],
-    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Lichess is the default look.' }
+  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 3, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'],
+    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Battle-Zone turns the pieces into modern military units on sand and olive. Lichess is the default look.' },
+  { key: 'battleEffects', label: 'Battle effects', unit: 'choice', min: 0, max: 2, def: 2, kind: 'choice', choices: ['Off', 'Light', 'Full'],
+    hint: 'Battle-Zone theme: units aim and fire when they capture, and a click on the glowing weak spot of a target is a headshot. Light leaves out the shaking. Your next move never waits for an effect. When your system asks for less motion, there are none.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
@@ -6324,7 +6753,7 @@ var settingsStatusEl = document.getElementById('settingsStatus');
 var settingsResetAllBtnEl = document.getElementById('settingsResetAllBtn');
 var settingsRowsBuilt = false;
 // Which tab each row lives on (a row id is its group name, or the key of a lone setting).
-var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', agentResigns: 'training', boardTheme: 'account' };
+var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', agentResigns: 'training', boardTheme: 'account', battleEffects: 'account' };
 var settingsCloseBtnEl = document.getElementById('settingsCloseBtn');
 
 // Pushes resolved values into the engine/guard variables that the code
@@ -6342,6 +6771,7 @@ function applyUserSettings(values) {
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
   sparAgentResigns = values.agentResigns !== 0;
+  battleEffects = values.battleEffects;
   duoSetTheme(values.boardTheme);
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
@@ -6591,7 +7021,7 @@ function closeSettingsDialog() {
 // setting still decides: it replaces this as soon as it loads. Signing out forgets it.
 var THEME_CACHE_KEY = 'chessPrepBoard.boardTheme';
 function cachedBoardTheme() {
-  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 ? id : 0; } catch (e) { return 0; }
+  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 || id === 3 ? id : 0; } catch (e) { return 0; }
 }
 function cacheBoardTheme(id) {
   try { if (id) localStorage.setItem(THEME_CACHE_KEY, String(id)); else localStorage.removeItem(THEME_CACHE_KEY); } catch (e) { /* the next refresh starts with the default theme */ }
@@ -7425,7 +7855,7 @@ function renderBoard() {
         cell.style.boxShadow = 'inset 0 0 0 4px ' + train.hintColor;
         cell.dataset.hint = 'true';
       }
-      cell.onclick = (function(sq) { return function() { onSquareClick(sq); }; })(sq);
+      cell.onclick = (function(sq) { return function(ev) { onSquareClick(sq, ev); }; })(sq);
       boardEl.appendChild(cell);
     }
   }
@@ -7435,7 +7865,12 @@ function renderBoard() {
       var dest = boardEl.querySelector('[data-square="' + moves[i].to + '"]');
       if (!dest) continue;
       var marker = document.createElement('div');
-      if (moves[i].flags.indexOf('c') !== -1 || moves[i].flags.indexOf('e') !== -1) {
+      if (battleOn()) {  // #4457: arrows, or a target with its weak spot
+        var hit = displayGame.get(moves[i].to);
+        marker.style.cssText = 'position:absolute; inset:0; pointer-events:none;';
+        marker.innerHTML = battleTargetSvg(hit ? hit.type.toUpperCase() : null);
+        if (hit) marker.dataset.battleTarget = hit.type;
+      } else if (moves[i].flags.indexOf('c') !== -1 || moves[i].flags.indexOf('e') !== -1) {
         marker.style.position = 'absolute';
         marker.style.inset = '3px';
         marker.style.border = '3px solid var(--text-danger, #f66)';
@@ -7455,9 +7890,10 @@ function renderBoard() {
     (displayGame.isCheckmate() ? ' - checkmate' : displayGame.isCheck() ? ' - check' : '') +
     (isAtLive() ? '' : ' (viewing move ' + viewPly + ' of ' + game.history().length + ')');
   drawBoardArrow(displayGame.fen());  // right-click arrows, if any are set for this position
+  battleAfterRender(displayGame);  // #4457: the Battle-Zone theme shows a capture that was just played
   var animateMove = pendingMoveAnimation;
   pendingMoveAnimation = null;
-  if (animateMove && isAtLive()) animateMoveOnBoard(animateMove);  // #689
+  if (animateMove && isAtLive() && !battleRuns.some(function(r) { return r.units; })) animateMoveOnBoard(animateMove);  // #689; a Battle-Zone capture moves its unit itself
   return displayGame;
 }
 
@@ -7622,7 +8058,7 @@ function renderNavControls() {
   }
 }
 
-function onSquareClick(sq) {
+function onSquareClick(sq, ev) {
   if (!isAtLive()) return;  // TASK_613: browsing history is read-only
   if (piecesLocked() || dropPending) {  // Train is auto-playing (or a drop is being committed, #1746): nothing can be selected
     if (selected) { selected = null; render(); }
@@ -7631,6 +8067,7 @@ function onSquareClick(sq) {
   var piece = game.get(sq);
   if (selected) {
     if (selected === sq) { selected = null; render(); return; }
+    battleTakeAim(selected, sq, ev, false);  // #4457
     if (attemptMove(selected, sq)) {
       selected = null;
       viewPly = game.history().length;
