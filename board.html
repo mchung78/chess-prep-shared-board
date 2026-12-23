@@ -337,7 +337,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "3d0b486 \u00b7 2026-12-23 04:40 UTC";
+var BOARD_BUILD = "27493a6 \u00b7 2026-12-23 04:57 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4422,11 +4422,11 @@ var DUO_PIECE_SVG = duoBuildPieces();
 // Hybrid pieces: Lichess-style Staunton silhouettes and interior lines (bands,
 // the bishop's cross and slit, the knight's mane, ball-tipped queen points, the
 // king's tall cross) with a Duolingo-style soft finish: a cylinder gradient, a
-// tinted rounded outline and a ground shadow (no white glare lines, only a small light in the
-// knight's eye: Michael 2026-12-22, #4367). White side is
+// tinted rounded outline, faint white sheen shapes (20%) and a ground
+// shadow, and a small light in the knight's eye (Michael 2026-12-22, #4367). White side is
 // pale blue-grey, black side charcoal. The gradient id "a" is rewritten per
 // instance by pieceSvg(), like the Lichess set's. Markers: class="d" an interior
-// line, class="k" a dark inset, class="s" a shade.
+// line, class="h" a sheen, class="k" a dark inset.
 function duoBuildHybridPieces() {
   var base = '<rect x="21" y="77" width="58" height="10" rx="5"/><rect x="27" y="70" width="46" height="8.5" rx="4"/>';
   var baseLines = '<path d="M27 78.5 L73 78.5" class="d"/><rect x="24" y="82" width="52" height="3" rx="1.5" class="s"/>';
@@ -4434,31 +4434,36 @@ function duoBuildHybridPieces() {
     P: {
       body: '<path d="M24 86 Q22 86 23 82 C25 70 33 63.5 40 61 L60 61 C67 63.5 75 70 77 82 Q78 86 76 86Z"/>' +
         '<path d="M42.5 57 L45 42 L55 42 L57.5 57Z"/><rect x="33" y="53" width="34" height="8.5" rx="4.25"/><circle cx="50" cy="31" r="12.5"/>',
-      detail: '<path d="M29 78 Q50 82.5 71 78" class="d"/><path d="M27 82.5 Q50 86 73 82.5" class="s" fill="none" stroke-width="2.5" stroke-linecap="round"/>'
+      detail: '<path d="M29 78 Q50 82.5 71 78" class="d"/><path d="M27 82.5 Q50 86 73 82.5" class="s" fill="none" stroke-width="2.5" stroke-linecap="round"/>',
+      hl: '<ellipse cx="44.5" cy="26.5" rx="4" ry="5.5" transform="rotate(30 44.5 26.5)" class="h"/><path d="M32 79 C33 72 37 68 41 65.5" class="h" fill="none" stroke-width="3.5" stroke-linecap="round"/>'
     },
     R: {
       body: base + '<path d="M32 71 L35 42 L65 42 L68 71Z"/><rect x="29" y="36" width="42" height="8" rx="3.5"/>' +
         '<path d="M28 38 L28 18 Q28 15 31 15 L35 15 Q38 15 38 18 L38 22 L44.5 22 L44.5 18 Q44.5 15 47.5 15 L52.5 15 Q55.5 15 55.5 18 L55.5 22 L62 22 L62 18 Q62 15 65 15 L69 15 Q72 15 72 18 L72 38Z"/>',
       detail: '<rect x="38.5" y="17" width="5.5" height="5" rx="1.5" class="k"/><rect x="56" y="17" width="5.5" height="5" rx="1.5" class="k"/>' +
-        '<path d="M29 29 L71 29" class="d"/><path d="M37 50 L63 50" class="d"/>' + baseLines
+        '<path d="M29 29 L71 29" class="d"/><path d="M37 50 L63 50" class="d"/>' + baseLines,
+      hl: '<rect x="39" y="46" width="4.5" height="21" rx="2.25" class="h"/><rect x="31" y="18" width="3.5" height="8" rx="1.75" class="h"/>'
     },
     N: {
       body: '<path d="M74 72 C77 56 75 41 68 31 C64 25 59 20 54 18.5 L50 8 Q48.5 6 47 8.5 L43.5 18 C36 20.5 30 27 26 36 C22 43 19 48 19.5 53 C20 58 25 61 30 59.5 C35 58 39 55.5 43.5 52 C42 60 36 65 33 72Z"/>' +
         '<rect x="21" y="77" width="58" height="10" rx="5"/><rect x="28" y="70" width="48" height="8.5" rx="4"/>',
       detail: '<path d="M54 23 Q60.5 24 60 30.5 Q66 31.5 65 38 Q70 40.5 68 47 Q72 50 69.5 57" class="d"/><path d="M43.5 52 C48 47 49 41 46.5 37.5" class="d"/>' +
-        '<ellipse cx="43" cy="31" rx="3" ry="3.6" class="k"/><circle cx="44.1" cy="29.8" r="1.3" fill="#fff"/><circle cx="24" cy="49" r="1.8" class="k"/><path d="M21 55.5 Q25 57 29 55.5" class="d"/>' + baseLines
+        '<ellipse cx="43" cy="31" rx="3" ry="3.6" class="k"/><circle cx="44.1" cy="29.8" r="1.3" fill="#fff"/><circle cx="24" cy="49" r="1.8" class="k"/><path d="M21 55.5 Q25 57 29 55.5" class="d"/>' + baseLines,
+      hl: '<path d="M46 14 L44.5 20 C37 23 32 29 29 35" class="h" fill="none" stroke-width="3.5" stroke-linecap="round"/>'
     },
     B: {
       body: base + '<path d="M41.5 62 L39 71 L61 71 L58.5 62Z"/><rect x="36" y="57" width="28" height="7" rx="3.5"/>' +
         '<path d="M50 15.5 C36 25.5 30.5 38 32.5 48 C34 55 39 58.5 42 59.5 L58 59.5 C61 58.5 66 55 67.5 48 C69.5 38 64 25.5 50 15.5Z"/><circle cx="50" cy="10.5" r="5.5"/>',
-      detail: '<path d="M47 36 L47 50 M40 43 L54 43" class="d" stroke-width="2.6"/><path d="M55 23.5 L62.5 36.5" class="c"/>' + baseLines
+      detail: '<path d="M47 36 L47 50 M40 43 L54 43" class="d" stroke-width="2.6"/><path d="M55 23.5 L62.5 36.5" class="c"/>' + baseLines,
+      hl: '<ellipse cx="38.5" cy="42" rx="2.6" ry="9" transform="rotate(12 38.5 42)" class="h"/><circle cx="48" cy="8.8" r="1.7" class="h"/>'
     },
     Q: {
       body: base + '<path d="M29 71 L31 62 L69 62 L71 71Z"/>' +
         '<path d="M26 64 L17 28 L34 49 L31 21 L44 45 L50 17 L56 45 L69 21 L66 49 L83 28 L74 64Z"/>' +
         '<rect x="25" y="58" width="50" height="8" rx="4"/>' +
         '<circle cx="17" cy="26" r="4.5"/><circle cx="31" cy="18.5" r="4.5"/><circle cx="50" cy="13" r="5"/><circle cx="69" cy="18.5" r="4.5"/><circle cx="83" cy="26" r="4.5"/>',
-      detail: '<path d="M27 53 Q50 48 73 53" class="d"/>' + baseLines
+      detail: '<path d="M27 53 Q50 48 73 53" class="d"/>' + baseLines,
+      hl: '<path d="M30 56 L25 38" class="h" fill="none" stroke-width="3" stroke-linecap="round"/><circle cx="48.5" cy="11.5" r="1.5" class="h"/>'
     },
     K: {
       body: base + '<path d="M29 71 L31 62 L69 62 L71 71Z"/>' +
@@ -4466,12 +4471,13 @@ function duoBuildHybridPieces() {
         '<path d="M28 63 C18 56 14 44 21 36.5 C28.5 29 41 32 50 43 C59 32 71.5 29 79 36.5 C86 44 82 56 72 63Z"/>' +
         '<rect x="26" y="58" width="48" height="8" rx="4"/>' +
         '<path d="M46.5 4.5 L53.5 4.5 L53.5 9.5 L58.5 9.5 L58.5 15.5 L53.5 15.5 L53.5 24 L46.5 24 L46.5 15.5 L41.5 15.5 L41.5 9.5 L46.5 9.5Z"/>',
-      detail: '<path d="M30 56 C23 50 21 44 25 40 C30 35.5 40 38 47 49 M70 56 C77 50 79 44 75 40 C70 35.5 60 38 53 49" class="d"/>' + baseLines
+      detail: '<path d="M30 56 C23 50 21 44 25 40 C30 35.5 40 38 47 49 M70 56 C77 50 79 44 75 40 C70 35.5 60 38 53 49" class="d"/>' + baseLines,
+      hl: '<path d="M23 47 C22 43 24 39 28 37.5" class="h" fill="none" stroke-width="3" stroke-linecap="round"/><rect x="48" y="7" width="2" height="6" rx="1" class="h"/>'
     }
   };
   var look = {
-    w: { stops: ['#f2f6f9', '#dae3ea', '#b3c3d0'], rim: '#7a90a2', line: '#7a90a2', lineOp: '.8', ink: '#52677a', slit: '#52677a', shadow: '.2' },
-    b: { stops: ['#83888e', '#5c6065', '#35383c'], rim: '#1d2023', line: '#dfe3e7', lineOp: '.62', ink: '#1d2023', slit: '#dfe3e7', shadow: '.26' }
+    w: { stops: ['#f2f6f9', '#dae3ea', '#b3c3d0'], rim: '#7a90a2', line: '#7a90a2', lineOp: '.8', hlOp: '.2', ink: '#52677a', slit: '#52677a', shadow: '.2' },
+    b: { stops: ['#83888e', '#5c6065', '#35383c'], rim: '#1d2023', line: '#dfe3e7', lineOp: '.62', hlOp: '.2', ink: '#1d2023', slit: '#dfe3e7', shadow: '.26' }
   };
   var out = {};
   ['w', 'b'].forEach(function(side) {
@@ -4483,11 +4489,14 @@ function duoBuildHybridPieces() {
           .replace(/ class="d"( stroke-width="[^"]*")?/g, function(m, w) {  // an explicit stroke-width wins over the default (one attribute only)
             return ' fill="none" stroke="' + c.line + '" stroke-opacity="' + c.lineOp + '"' + (w || ' stroke-width="2"') + ' stroke-linecap="round"';
           })
+          .replace(/ class="h"( fill="none")?/g, function(m, strokeOnly) {  // a highlight LINE carries fill="none": keep it a stroke, with no second fill attribute
+            return (strokeOnly ? ' fill="none"' : ' fill="#fff" fill-opacity="' + c.hlOp + '"') + ' stroke="#fff" stroke-opacity="' + c.hlOp + '"';
+          })
           .replace(/ class="k"/g, ' fill="' + c.ink + '" stroke="none"')
           .replace(/ class="c"( stroke-width="[^"]*")?/g, function(m, w) {
             return ' fill="none" stroke="' + c.slit + '"' + (w || ' stroke-width="2.8"') + ' stroke-linecap="round"';
           })
-          .replace(/ class="s"( fill="none")?/g, function(m, strokeOnly) {  // a shade LINE carries fill="none": keep it a stroke, with no second fill attribute
+          .replace(/ class="s"( fill="none")?/g, function(m, strokeOnly) {  // same rule for shade lines
             return (strokeOnly ? ' fill="none"' : ' fill="#000" fill-opacity=".1"') + ' stroke="#000" stroke-opacity=".1"';
           });
       };
@@ -4496,7 +4505,7 @@ function duoBuildHybridPieces() {
         '<stop offset=".5" stop-color="' + c.stops[1] + '"/><stop offset="1" stop-color="' + c.stops[2] + '"/></linearGradient></defs>' +
         '<ellipse cx="50" cy="88.5" rx="35" ry="6" fill="#000" fill-opacity="' + c.shadow + '"/>' +
         '<g fill="url(#a)" stroke="' + c.rim + '" stroke-width="3" stroke-linejoin="round">' + s.body + '</g>' +
-        fix(s.detail) + '</svg>';
+        '<g stroke-width="0">' + fix(s.hl) + '</g>' + fix(s.detail) + '</svg>';
     });
   });
   return out;
