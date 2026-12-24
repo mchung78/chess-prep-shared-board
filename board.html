@@ -418,7 +418,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-duels \u00b7 88d99f2 \u00b7 2026-12-23 23:05 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-duels \u00b7 fb8ba24 \u00b7 2026-12-24 01:05 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5154,11 +5154,11 @@ function duoUpdateBanner() {
     turn: game.turn(), playerColor: (typeof train !== 'undefined' && train) ? train.color : null }) : null;
   var key = end ? game.fen() : '';
   if (!end) { banner.hidden = true; duoBannerKey = ''; return; }
+  duoEl('duoBannerText').textContent = duoThemeId >= 3 ? BATTLE_END_TITLES[end.kind] : end.title;   // also after a change of theme
   if (key === duoBannerKey) return;  // already shown (or dismissed) for this position
   duoBannerKey = key;
   banner.className = end.kind === 'loss' ? 'duoLoss' : end.kind === 'draw' ? 'duoDraw' : '';
   duoEl('duoBannerBadge').textContent = end.kind === 'loss' ? '\u2715' : end.kind === 'draw' ? '=' : '\u2713';
-  duoEl('duoBannerText').textContent = duoThemeId >= 3 ? BATTLE_END_TITLES[end.kind] : end.title;
   banner.hidden = false;
   duoSay(end.say);
 }
@@ -5530,13 +5530,23 @@ function battlePose(run, down, d) {
   if (turret && down.turret) { turret.style.transformOrigin = '46px 38px'; turret.style.transform = 'translate(' + battleN(down.turret.dx) + 'px,' + battleN(down.turret.dy) + 'px) rotate(' + battleN(down.turret.rot) + 'deg)'; }
 }
 function battleProgress(run) { var u = run.skip + (performance.now() - run.start) / run.ms; return run.cine && !run.miss ? battleSlow(u) : u; }
-// How long the computer waits with its move in Train: normally `ms`, with "Cinematic" until the running fight is over.
-function battleReplyDelay(ms) {
-  var run = battleRuns[battleRuns.length - 1];
-  return run && run.cine && run.units ? Math.max(ms, Math.ceil((1 - run.skip) * run.ms - (performance.now() - run.start))) : ms;
+// Is a fight in slow motion still to be watched? Judged by the clock, so also in a hidden tab it ends by itself.
+function battleFighting() {
+  return battleEffects === 3 && battleShows() && battleRuns.some(function(run) { return run.cine && run.units && battleProgress(run) < 1; });
+}
+// The computer's move in training `t`, or the next line (`timer` 'lineTimer'), after `ms`. With "Cinematic" it waits for the end of the fight. That is asked when the move is due, not
+// when it is planned: in Train the reply is planned before the board has drawn the player's capture.
+function battleReply(t, lineId, play, ms, timer) {
+  timer = timer || 'opponentTimer';
+  t[timer] = setTimeout(function due() {
+    if (train !== t || t.lineId !== lineId) return;
+    if (battleFighting()) t[timer] = setTimeout(due, 60);
+    else play();
+  }, ms);
 }
 function battleFrame(run) {
   if (battleRuns.indexOf(run) < 0) return;
+  if (!battleShows()) { battleStopAll(); return; }   // for example "reduce motion" switched on during a scene
   var t = battleProgress(run);
   if (t >= 1) { battleEnd(run); return; }
   var s = run.miss ? battleMissScene(run.type, run.from, run.hitAt, t, run.miss, run.off) : battleScene(run.type, run.from, run.hitAt, t, run.head, false, run.move.captured.toUpperCase());
@@ -5556,7 +5566,7 @@ function battleFrame(run) {
 function battleSettle(run) {
   battleRemoveUnits(run);
   var t = battleProgress(run);
-  if (run.cine && !run.miss) { run.cine = false; run.ms = BATTLE_CAPTURE_MS; run.start = performance.now(); run.skip = t; }   // no slow motion any more
+  if (run.cine) { run.cine = false; run.ms = run.miss ? BATTLE_MISS_MS : BATTLE_CAPTURE_MS; run.start = performance.now(); run.skip = t; }   // no slow motion any more
   if (run.miss ? t < 0.7 : t < BATTLE_IMPACT) { run.miss = null; run.ms = BATTLE_CAPTURE_MS; run.start = performance.now(); run.skip = BATTLE_IMPACT; }
 }
 // Called at the end of every board drawing (renderBoard), which has replaced all pieces: shows a capture that was just played.
@@ -5576,6 +5586,7 @@ function battleAfterRender(displayGame) {
       battleStartEvents(last, displayGame, battleRuns.some(function(r) { return r.move === last && r.miss; }));
     } else battleStopAll();
   }
+  if (battleEffects !== 3) battleRuns.forEach(function(run) { if (run.cine) battleSettle(run); });   // "Cinematic" was switched off
   battleRuns.forEach(function(run) {
     var span = run.units && boardEl.querySelector('[data-square="' + run.move.to + '"] > span[data-from-square]');
     if (span) span.style.visibility = 'hidden';
@@ -5691,6 +5702,7 @@ function battleStopEvents() {   // only called after a redraw, so no unit is hid
 }
 function battleNoteFrame(note) {
   if (battleNotes.indexOf(note) < 0) return;
+  if (!battleShows()) { battleStopAll(); return; }
   var t = (performance.now() - note.start - note.wait) / BATTLE_EVENT_MS[note.kind];
   if (t >= 1) { battleNotes.splice(battleNotes.indexOf(note), 1); note.layer.remove(); if (note.hides) battleHideNew(note, false); return; }
   note.layer.firstChild.innerHTML = t < 0 ? '' : battleEventScene(note.kind, note.from, note.at, t, note.type);
@@ -6125,7 +6137,9 @@ var arrowDrag = null;       // { from, to, color, fen, startX, startY, moved } w
 var ARROW_COLORS = { green: 'rgb(21, 120, 27)', red: 'rgb(180, 30, 30)', blue: 'rgb(30, 90, 190)', gold: 'rgb(212, 160, 20)' };
 var ARROW_COLORS_DARK = { green: 'rgb(90, 210, 90)', red: 'rgb(255, 125, 125)', blue: 'rgb(110, 170, 255)', gold: 'rgb(230, 180, 50)' };  // for the dark AgentChess squares (#4396)
 var ARROW_COLORS_BATTLE = { green: 'rgb(0, 62, 14)', red: 'rgb(122, 0, 0)', blue: 'rgb(0, 30, 130)', gold: 'rgb(255, 232, 130)' };  // for sand and olive (#4457)
-function arrowColor(name) { return (duoThemeId === 4 ? ARROW_COLORS_DARK : duoThemeId === 3 ? ARROW_COLORS_BATTLE : duoThemeId === 2 ? ARROW_COLORS_DARK : ARROW_COLORS)[name]; }
+// The two squares are too far apart for one colour to stand out on both: there each mark has an outline that is clear where its colour is not.
+function arrowOutline(name) { return duoThemeId === 4 ? 'rgb(4, 8, 5)' : duoThemeId === 3 ? (name === 'gold' ? 'rgb(29, 26, 18)' : 'rgb(255, 250, 235)') : null; }
+function arrowColor(name) { return (duoThemeId === 4 || duoThemeId === 2 ? ARROW_COLORS_DARK : duoThemeId === 3 ? ARROW_COLORS_BATTLE : ARROW_COLORS)[name]; }
 function arrowColorName(ev) { return ev.ctrlKey ? 'red' : ev.altKey ? 'blue' : ev.shiftKey ? 'gold' : 'green'; }
 function arrowGeometry(from, to) {
   var a = boardEl.querySelector('[data-square="' + from + '"]'), b = boardEl.querySelector('[data-square="' + to + '"]');
@@ -6180,6 +6194,15 @@ function drawBoardArrow(fen) {
       circle.setAttribute('stroke', arrowColor(sh.circle.color));
       circle.setAttribute('stroke-width', size * 0.11);
       circle.setAttribute('stroke-opacity', '0.85');
+      if (arrowOutline(sh.circle.color)) {
+        var ring = circle.cloneNode();
+        ring.setAttribute('class', 'board-mark-outline');
+        ring.setAttribute('stroke', arrowOutline(sh.circle.color));
+        ring.setAttribute('stroke-width', size * 0.17);
+        ring.setAttribute('stroke-opacity', '1');
+        circle.setAttribute('stroke-opacity', '1');  // nothing of the outline shines through
+        svg.appendChild(ring);
+      }
       svg.appendChild(circle);
       return;
     }
@@ -6191,6 +6214,11 @@ function drawBoardArrow(fen) {
     poly.setAttribute('points', sh.points);
     poly.setAttribute('fill', arrowColor(sh.arrow.color));
     poly.setAttribute('fill-opacity', '0.75');
+    if (arrowOutline(sh.arrow.color)) {
+      poly.setAttribute('stroke', arrowOutline(sh.arrow.color));
+      poly.setAttribute('stroke-width', boardEl.clientWidth / 8 * 0.03);
+      poly.setAttribute('stroke-linejoin', 'round');
+    }
     svg.appendChild(poly);
   });
   boardEl.appendChild(svg);
@@ -9163,14 +9191,14 @@ function trainStep() {
       t.busy = true;
       setTrainMessage('Playing your known moves...');
       var lineId = t.lineId;
-      t.opponentTimer = setTimeout(function() {
+      battleReply(t, lineId, function() {
         if (train !== t || t.lineId !== lineId) return;
         playAnimatedMove(known);  // #689
         t.busy = false;
         viewPly = game.history().length;
         render();
         trainStep();
-      }, battleReplyDelay(TRAIN_CONFIG.opponentDelayMs));
+      }, TRAIN_CONFIG.opponentDelayMs);
       return;
     }
     t.busy = false;  // the player's move: unlock the pieces
@@ -9197,14 +9225,14 @@ async function trainOpponentMove(t, lineId) {
   if (targetMove) {
     var targetEnd = trainOpponentMoveEndsLine(t, targetMove, t.gapPending);
     if (targetEnd) return trainEndLine(targetEnd);
-    t.opponentTimer = setTimeout(function() {
+    battleReply(t, lineId, function() {
       if (train !== t || t.lineId !== lineId) return;
       playAnimatedMove(targetMove);  // #689
       t.busy = false;
       viewPly = game.history().length;
       render();
       trainStep();
-    }, battleReplyDelay(TRAIN_CONFIG.opponentDelayMs));
+    }, TRAIN_CONFIG.opponentDelayMs);
     return;
   }
   var key = explorerPositionKey(game.fen());
@@ -9229,7 +9257,7 @@ async function trainOpponentMove(t, lineId) {
   var pick = trainPick(choices, Math.random());
   var pickEnd = trainOpponentMoveEndsLine(t, pick.san, pick.gap);
   if (pickEnd) return trainEndLine(pickEnd);
-  t.opponentTimer = setTimeout(function() {
+  battleReply(t, lineId, function() {
     if (train !== t || t.lineId !== lineId) return;
     playAnimatedMove(pick.san);  // #689
     t.gapPending = pick.gap;
@@ -9237,7 +9265,7 @@ async function trainOpponentMove(t, lineId) {
     viewPly = game.history().length;
     render();
     trainStep();
-  }, battleReplyDelay(TRAIN_CONFIG.opponentDelayMs));
+  }, TRAIN_CONFIG.opponentDelayMs);
 }
 
 function trainEndLine(message) {
@@ -9255,10 +9283,7 @@ function trainEndLine(message) {
   t.hintSquare = null;
   setTrainMessage(message + ' Next line...');
   var lineId = t.lineId;
-  t.lineTimer = setTimeout(function() {
-    if (train !== t || t.lineId !== lineId) return;
-    trainNextLine(t);
-  }, TRAIN_CONFIG.lineEndPauseMs);
+  battleReply(t, lineId, function() { trainNextLine(t); }, TRAIN_CONFIG.lineEndPauseMs, 'lineTimer');
 }
 
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
@@ -9657,8 +9682,8 @@ async function sparOpponentMove(t, lineId) {
     sp.engineMoves.push({ fen: fen, uci: r.uci, ply: entry.ply, predicted: entry.engine.chosen_score, best: entry.engine.best_score });
   }
   sp.log.push(entry);
-  var wait = battleReplyDelay(Math.max(0, SPAR_CONFIG.moveDelayMs - (Date.now() - started)));
-  t.opponentTimer = setTimeout(function() {
+  var wait = Math.max(0, SPAR_CONFIG.moveDelayMs - (Date.now() - started));
+  battleReply(t, lineId, function() {
     if (train !== t || t.lineId !== lineId) return;
     playAnimatedMove(entry.san);
     viewPly = game.history().length;
