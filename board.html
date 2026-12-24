@@ -418,7 +418,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-duels \u00b7 fb8ba24 \u00b7 2026-12-24 01:05 UTC";
+var BOARD_BUILD = "PREVIEW claude-senior/battle-zone-duels \u00b7 e914470 \u00b7 2026-12-24 01:16 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -5532,7 +5532,7 @@ function battlePose(run, down, d) {
 function battleProgress(run) { var u = run.skip + (performance.now() - run.start) / run.ms; return run.cine && !run.miss ? battleSlow(u) : u; }
 // Is a fight in slow motion still to be watched? Judged by the clock, so also in a hidden tab it ends by itself.
 function battleFighting() {
-  return battleEffects === 3 && battleShows() && battleRuns.some(function(run) { return run.cine && run.units && battleProgress(run) < 1; });
+  return battleEffects === 3 && battleShows() && battleRuns.some(function(run) { return run.cine && battleProgress(run) < 1; });
 }
 // The computer's move in training `t`, or the next line (`timer` 'lineTimer'), after `ms`. With "Cinematic" it waits for the end of the fight. That is asked when the move is due, not
 // when it is planned: in Train the reply is planned before the board has drawn the player's capture.
@@ -5697,8 +5697,8 @@ function battleHideNew(note, hide) {   // a promoted unit steps out of its crate
   var span = boardEl.querySelector('[data-square="' + note.to + '"] > span[data-from-square]');
   if (span) span.style.visibility = hide ? 'hidden' : '';
 }
-function battleStopEvents() {   // only called after a redraw, so no unit is hidden any more
-  battleNotes.splice(0).forEach(function(note) { note.layer.remove(); });
+function battleStopEvents() {   // also between two drawings ("reduce motion"), so a unit that is still in its crate is shown
+  battleNotes.splice(0).forEach(function(note) { note.layer.remove(); if (note.hides) battleHideNew(note, false); });
 }
 function battleNoteFrame(note) {
   if (battleNotes.indexOf(note) < 0) return;
