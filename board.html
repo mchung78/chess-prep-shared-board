@@ -186,11 +186,43 @@ body[data-board-theme="battle"] { --bg-secondary:#1a2023; --border-strong:#3b464
   & [data-square]:nth-child(5n)::before { background-position:-250px -170px; }
   & [data-square]:nth-child(7n)::before { background-position:-60px -290px; }
   & [data-square] > span { position:relative; }
+  & .battleAimed .bzLock { stroke:#ffd23c; }
+  & .battleWide .bzLock { stroke:#f2ead2; stroke-dasharray:6 7; }
+  & [data-battle-target]:not(.battleAimed) .bzSpot { opacity:.5; }
   & #duoBanner { border-top:3px solid var(--battle); background:#1a2023; letter-spacing:.03em; }
   & #duoBanner:not(.duoLoss, .duoDraw) { color:var(--battle); }
   & #duoContinueBtn { border-radius:3px; }
   & #duoBanner:not(.duoLoss, .duoDraw) #duoContinueBtn { border-bottom-color:#b37d18; background:var(--battle); }
 }
+
+html:has(body[data-board-night]) { background-color:#070c09; }
+body[data-board-night] { --bg-secondary:#121a15; --border-strong:#2f4236; --battle:#66e08a;
+  & :where(button[aria-pressed="true"]) { background:#173d25; color:#a3f3ba; }
+  & :where(#trainBtn:not([aria-pressed="true"])) { border-color:#a3f3ba; }
+  & :where(#trainBtn:not([aria-pressed="true"])):hover:enabled { background:#a3f3ba; }
+  & #duoBanner { background:#121a15; }
+  & #duoBanner:not(.duoLoss, .duoDraw) #duoContinueBtn { border-bottom-color:#3d9a5a; }
+}
+#battleFeed h2 { display:flex; justify-content:space-between; margin:0 0 6px; font-size:12px; letter-spacing:.12em; }
+#battleFeed h2 span, #battleFeed i, #battleFeed li > span + span { color:#ffd36b; font-style:normal; }
+#battleFeed ol { list-style:none; margin:0; padding:0; font-size:12px; line-height:1.8; color:var(--text-secondary, #aaa); }
+#battleFeed li { display:flex; justify-content:space-between; gap:8px; }
+#battleFeed [data-team="w"] { color:#35d6ff; }
+#battleFeed [data-team="b"] { color:#ff7a5c; }
+.battleIdle .bz-gun { animation:battleSweep 2.4s ease-in-out; }
+.battleIdle .bz-rotor { animation:battleRotor .16s linear 14; }
+.battleIdle .bz-tail { animation:battleTail .3s linear 8; }
+.battleIdle .bz-flame { animation:battleFlame .2s ease-in-out 12 alternate; }
+.battleIdle .bz-glow { animation:battleFlame .6s ease-in-out 4 alternate; }
+@keyframes battleSweep { 25% { transform:rotate(-9deg); } 70% { transform:rotate(7deg); } }
+@keyframes battleRotor { 50% { transform:scaleX(.15); } }
+@keyframes battleTail { to { transform:rotate(360deg); } }
+@keyframes battleFlame { to { opacity:.45; } }
+.battleLayer { position:absolute; left:0; top:0; width:calc(8 * var(--square-size, 44px)); height:calc(8 * var(--square-size, 44px)); pointer-events:none; z-index:6; }
+.battleLayer > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.battleLayer > b { position:absolute; transform:translate(-50%, -50%) scale(1.5); opacity:0; font:800 calc(.3 * var(--square-size, 44px))/1 system-ui, "Segoe UI", sans-serif; letter-spacing:.06em; color:#ffd23c; -webkit-text-stroke:.24em #14181a; paint-order:stroke fill; }
+.battleLayer[data-shot="miss"] > b { color:#f2ead2; font-size:calc(.24 * var(--square-size, 44px)); }
+.battleSays > b { opacity:1; transform:translate(-50%, -50%); transition:transform .08s ease-out, opacity .08s; }
 
 #leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; }
 #sidePanel { grid-area:right; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
@@ -286,6 +318,7 @@ Analysis
 <div id="duoBar"><span id="duoPoints" role="status">0 POINTS</span><span id="duoClock" role="timer">20:00</span></div>
 <div id="duoCoach"><span id="duoRobot" aria-hidden="true"></span><div id="duoBubbleBox"><div id="duoBubble" role="status"></div><button type="button" id="duoFeedbackBtn" title="Tell us what you think of this message.">Feedback</button></div></div>
 </div>
+<section id="battleFeed" class="panelCard" aria-label="Battle feed" hidden><h2>BATTLE FEED <span id="battleFeedHeads"></span></h2><ol id="battleFeedList"></ol></section>
 <div id="repertoireStats" class="panelCard" style="display:none; font-size:12px; color:var(--text-secondary, #aaa); white-space:pre-wrap;" title="Learned: answered cleanly on a review after its first day, with no miss since. Due: scheduled for review now. A learned move left overdue for 30 days (or its own interval, if longer) expires: it drops out of Learned and Due and goes back to being new; train it again to relearn it. 50/94 due: 94 are due, the cap defers all but 50 for 2 hours: lowest probability first, with positions from your own recent Lichess games ranked one level higher."></div>
 <details id="missedPanel" class="panelCard" style="display:none; font-size:13px;">
 <summary style="cursor:pointer; color:var(--text-secondary, #aaa);">Mistakes <span id="missedCount"></span></summary>
@@ -385,7 +418,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "996797c \u00b7 2026-12-24 00:54 UTC";
+var BOARD_BUILD = "222fb5f \u00b7 2026-12-24 01:25 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
@@ -4286,10 +4319,11 @@ var DUO_COLORS = { light: '#f4f5f6', dark: '#dde3e7', highlight: 'rgba(255, 224,
 var AGENT_COLORS = { light: '#23353b', dark: '#131f24', highlight: 'rgba(241, 173, 115, 0.25)', frame: '#23353b' };
 // The Battle-Zone board: sand and olive (#4457)
 var BATTLE_COLORS = { light: '#b7a888', dark: '#6d6b50', highlight: 'rgba(255, 170, 40, 0.45)', frame: '#262e31' };
+var BATTLE_NIGHT_COLORS = { light: '#4b6653', dark: '#263a2d', highlight: 'rgba(102, 224, 138, 0.34)', frame: '#1b231e' };
 var LICHESS_COLORS = { light: LIGHT_SQUARE, dark: DARK_SQUARE, highlight: HIGHLIGHT_COLOR };
 var duoThemeOn = false;          // any of the Duolingo-chrome themes (1 = Duolingo, 2 = AgentChess, 3 = Battle-Zone)
-var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces), 3 Battle-Zone (military units)
-var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'];
+var duoThemeId = 0;              // 0 Lichess, 1 Duolingo, 2 AgentChess (hybrid pieces), 3 Battle-Zone (military units), 4 the same at night
+var DUO_THEME_NAMES = ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone', 'Battle-Zone Night'];
 
 // Points for the player's move: +1 for every 100 cp of material it wins (captures
 // and promotions; a quiet move scores 0). chess.js move: { captured, promotion }.
@@ -4609,9 +4643,9 @@ function battleBuildPieces() {
       '<path d="M-14 -3.4 L19 -3.4" stroke="#fff" stroke-opacity=".22" stroke-width="1"/>';
   }
   function base(c) {   // a steel deployment plate with a strip of light in the team's colour
-    return '<path d="M19 82 L25 77 L75 77 L81 82 L81 88 L75 93 L25 93 L19 88Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/>' +
+    return '<g class="bz-base"><path d="M19 82 L25 77 L75 77 L81 82 L81 88 L75 93 L25 93 L19 88Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/>' +
       '<path d="M22 82.5 L26.5 79 L73.5 79 L78 82.5Z" fill="#fff" fill-opacity=".13"/><rect class="bz-glow" x="31" y="86" width="38" height="2.8" rx="1.4" fill="' + c.glow + '"/>' +
-      '<path d="M23 86 L27 90 M77 86 L73 90" stroke="' + c.trim + '" stroke-width="2"/>';
+      '<path d="M23 86 L27 90 M77 86 L73 90" stroke="' + c.trim + '" stroke-width="2"/></g>';
   }
   function torso(c, wide) {
     var w = wide || 0;
@@ -4647,16 +4681,17 @@ function battleBuildPieces() {
         '<g class="bz-gun" style="transform-origin:42px 68px"><g transform="translate(42 68) rotate(-45)">' + rifle(c, true) + '</g></g>' +
         '<g fill="' + c.dark + '" stroke="' + c.rim + '" stroke-width="1.3"><rect x="33" y="68" width="9" height="8" rx="3.5"/><rect x="51" y="52" width="9" height="8" rx="3.5"/></g>' + base(c),
       // Battle tank: the armour blocks on the turret are the rook's battlements
-      R: '<g class="bz-gun" style="transform-origin:46px 44px"><g stroke="' + c.rim + '" stroke-width="1.8"><rect x="62" y="37.5" width="30" height="6" rx="1.5" fill="' + c.mid + '"/><rect x="72" y="36.3" width="7" height="8.4" rx="1.5" fill="' + c.gear + '"/><rect x="90" y="35.6" width="7" height="9.8" rx="1.5" fill="' + c.metal + '"/></g></g>' +
+      R: '<g fill="url(#a)" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"><path d="M8 66 L15 52 L83 52 L93 61 L90 70 L10 70Z"/></g><path d="M17 54.5 L81 54.5 L83 56.5 L16 56.5Z" fill="#fff" fill-opacity=".35"/><path d="M35 57 L34 66 M62 57 L64 66" stroke="' + c.dark + '" stroke-opacity=".6" stroke-width="1.4"/>' +
+        '<g class="bz-turret"><g class="bz-gun" style="transform-origin:46px 44px"><g stroke="' + c.rim + '" stroke-width="1.8"><rect x="62" y="37.5" width="30" height="6" rx="1.5" fill="' + c.mid + '"/><rect x="72" y="36.3" width="7" height="8.4" rx="1.5" fill="' + c.gear + '"/><rect x="90" y="35.6" width="7" height="9.8" rx="1.5" fill="' + c.metal + '"/></g></g>' +
         '<path d="M22 21 L22 5" stroke="' + c.metal + '" stroke-width="1.8"/><circle class="bz-glow" cx="22" cy="5" r="1.8" fill="' + c.glow + '"/>' +
-        '<g fill="url(#a)" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"><rect x="19" y="16" width="13" height="16" rx="1.5"/><rect x="38" y="16" width="13" height="16" rx="1.5"/><rect x="57" y="16" width="13" height="16" rx="1.5"/><path d="M15 54 L17 28 L70 28 L78 40 L73 54Z"/><path d="M8 66 L15 52 L83 52 L93 61 L90 70 L10 70Z"/></g>' +
-        '<g fill="#fff" fill-opacity=".35"><rect x="21" y="18" width="9" height="2.5"/><rect x="40" y="18" width="9" height="2.5"/><rect x="59" y="18" width="9" height="2.5"/><path d="M18.5 30.5 L68 30.5 L69.5 33 L18.3 33Z"/><path d="M17 54.5 L81 54.5 L83 56.5 L16 56.5Z"/></g>' +
-        '<g stroke="' + c.dark + '" stroke-opacity=".6" stroke-width="1.4" fill="none"><path d="M33 34 L32 50 M50 34 L50 50 M17 42 L74 42 M35 57 L34 66 M62 57 L64 66"/></g>' +
-        '<rect x="54" y="35.5" width="12" height="8" rx="1.5" fill="' + c.metal + '"/><rect class="bz-glow" x="56" y="37.5" width="8" height="3.6" rx="1.2" fill="' + c.glow + '"/><path d="M22 38 L27 33.5 L32 38 M22 42 L27 37.5 L32 42" fill="none" stroke="' + c.trim + '" stroke-width="1.8" transform="translate(-1 9) scale(.96)"/>' +
+        '<g fill="url(#a)" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"><rect x="19" y="16" width="13" height="16" rx="1.5"/><rect x="38" y="16" width="13" height="16" rx="1.5"/><rect x="57" y="16" width="13" height="16" rx="1.5"/><path d="M15 54 L17 28 L70 28 L78 40 L73 54Z"/></g>' +
+        '<g fill="#fff" fill-opacity=".35"><rect x="21" y="18" width="9" height="2.5"/><rect x="40" y="18" width="9" height="2.5"/><rect x="59" y="18" width="9" height="2.5"/><path d="M18.5 30.5 L68 30.5 L69.5 33 L18.3 33Z"/></g>' +
+        '<g stroke="' + c.dark + '" stroke-opacity=".6" stroke-width="1.4" fill="none"><path d="M33 34 L32 50 M50 34 L50 50 M17 42 L74 42"/></g>' +
+        '<rect x="54" y="35.5" width="12" height="8" rx="1.5" fill="' + c.metal + '"/><rect class="bz-glow" x="56" y="37.5" width="8" height="3.6" rx="1.2" fill="' + c.glow + '"/><path d="M22 38 L27 33.5 L32 38 M22 42 L27 37.5 L32 42" fill="none" stroke="' + c.trim + '" stroke-width="1.8" transform="translate(-1 9) scale(.96)"/></g>' +
         '<rect x="8" y="64" width="84" height="19" rx="9.5" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/><rect x="10.5" y="66.5" width="79" height="14" rx="7" fill="none" stroke="' + c.gear + '" stroke-width="2.2" stroke-dasharray="4 2.2"/>' +
         '<g fill="' + c.lo + '" stroke="' + c.rim + '" stroke-width="1.6"><circle cx="19" cy="73.5" r="5.4"/><circle cx="34.5" cy="73.5" r="5.4"/><circle cx="50" cy="73.5" r="5.4"/><circle cx="65.5" cy="73.5" r="5.4"/><circle cx="81" cy="73.5" r="5.4"/></g>' +
         '<g fill="' + c.edge + '" fill-opacity=".8"><circle cx="19" cy="73.5" r="1.7"/><circle cx="34.5" cy="73.5" r="1.7"/><circle cx="50" cy="73.5" r="1.7"/><circle cx="65.5" cy="73.5" r="1.7"/><circle cx="81" cy="73.5" r="1.7"/></g>' +
-        '<path d="M22 85 L78 85 L74 92 L26 92Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/><rect class="bz-glow" x="33" y="87.2" width="34" height="2.6" rx="1.3" fill="' + c.glow + '"/>',
+        '<g class="bz-base"><path d="M22 85 L78 85 L74 92 L26 92Z" fill="' + c.metal + '" stroke="' + c.rim + '" stroke-width="2"/><rect class="bz-glow" x="33" y="87.2" width="34" height="2.6" rx="1.3" fill="' + c.glow + '"/></g>',
       // Attack helicopter: the only unit that flies over others, with its nose to the left like a knight
       N: '<ellipse cx="46" cy="79" rx="26" ry="3" fill="#000" fill-opacity=".35"/><path d="M34 78 L40 66 L58 66 L64 78Z" fill="' + c.glow + '" fill-opacity=".13"/>' +
         '<path d="M58 34 L88 30 L91 17 L97 15 L96 38 L88 41 L64 50Z" fill="' + c.mid + '" stroke="' + c.rim + '" stroke-width="2" stroke-linejoin="round"/><path d="M63 37 L88 32.5" stroke="#fff" stroke-opacity=".4" stroke-width="1.6"/>' +
@@ -4717,7 +4752,7 @@ var BATTLE_ROBOT_SVG = DUO_ROBOT_SVG.replace('</svg>',
 var pieceSvgUid = 0;
 function pieceSvg(piece) {
   var key = (piece.color === 'w' ? 'w' : 'b') + piece.type.toUpperCase();
-  var raw = (duoThemeOn ? (duoThemeId === 3 ? BATTLE_PIECE_SVG : duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
+  var raw = (duoThemeOn ? (duoThemeId >= 3 ? BATTLE_PIECE_SVG : duoThemeId === 2 ? DUO_HYBRID_PIECE_SVG : DUO_PIECE_SVG) : PIECE_SVG)[key];
   if (!raw) return '';
   pieceSvgUid += 1;
   var uid = 'pg' + pieceSvgUid;
@@ -5119,7 +5154,7 @@ function duoUpdateBanner() {
     turn: game.turn(), playerColor: (typeof train !== 'undefined' && train) ? train.color : null }) : null;
   var key = end ? game.fen() : '';
   if (!end) { banner.hidden = true; duoBannerKey = ''; return; }
-  duoEl('duoBannerText').textContent = duoThemeId === 3 ? BATTLE_END_TITLES[end.kind] : end.title;   // also after a change of theme
+  duoEl('duoBannerText').textContent = duoThemeId >= 3 ? BATTLE_END_TITLES[end.kind] : end.title;   // also after a change of theme
   if (key === duoBannerKey) return;  // already shown (or dismissed) for this position
   duoBannerKey = key;
   banner.className = end.kind === 'loss' ? 'duoLoss' : end.kind === 'draw' ? 'duoDraw' : '';
@@ -5141,22 +5176,23 @@ function duoOnPlayerMove(move, fenBefore) {
   }
 }
 function duoSetTheme(id) {
-  id = id === 1 || id === 2 || id === 3 ? id : 0;
+  id = id === 1 || id === 2 || id === 3 || id === 4 ? id : 0;
   if (id === duoThemeId) return;
   var on = id > 0;
   var wasOn = duoThemeOn;
   duoThemeId = id;
   duoThemeOn = on;
-  var c = id === 3 ? BATTLE_COLORS : id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
+  var c = id === 4 ? BATTLE_NIGHT_COLORS : id === 3 ? BATTLE_COLORS : id === 2 ? AGENT_COLORS : on ? DUO_COLORS : LICHESS_COLORS;
   LIGHT_SQUARE = c.light; DARK_SQUARE = c.dark; HIGHLIGHT_COLOR = c.highlight;
   document.body.classList.toggle('duoTheme', on);
   document.body.style.setProperty('--board-frame', c.frame || '');
-  if (id === 3) document.body.dataset.boardTheme = 'battle'; else delete document.body.dataset.boardTheme;
+  if (id >= 3) document.body.dataset.boardTheme = 'battle'; else delete document.body.dataset.boardTheme;
+  if (id === 4) document.body.dataset.boardNight = 'true'; else delete document.body.dataset.boardNight;
   var header = duoEl('duoHeader');
   if (header) header.hidden = !on;
   if (!on) duoUpdateBanner();
   var robot = duoEl('duoRobot');
-  if (on && robot) robot.innerHTML = id === 3 ? BATTLE_ROBOT_SVG : DUO_ROBOT_SVG;
+  if (on && robot) robot.innerHTML = id >= 3 ? BATTLE_ROBOT_SVG : DUO_ROBOT_SVG;
   if (on && !wasOn) {
     duoResetRun();
     duoSay(DUO_GREETING);
@@ -5169,6 +5205,550 @@ function duoSetTheme(id) {
 if (duoEl('duoContinueBtn')) duoEl('duoContinueBtn').onclick = function() { duoEl('duoBanner').hidden = true; };  // stays dismissed until the position changes
 /* TASK_3760_DUO_UI_END */
 /* BOARD PART END coach-bubble.js */
+
+/* BOARD PART battle-duels.js - do not edit here: edit skills/chess-coach/board/battle-duels.js, then run node skills/chess-coach/scripts/build-board.js */
+// The Battle-Zone theme's duels (Michael, 2026-12-23: "Battle Chess" fights): how each captured unit goes down, special fights between
+// certain pairs, slow motion for the "Cinematic" setting, and how units move. Pure drawing; battle-effects.js plays it.
+/* BATTLE_DUELS_START */
+var BATTLE_CINEMATIC_MS = 2600, BATTLE_CINEMATIC_MISS_MS = 3200;
+// Cinematic: the same scene with time stretched around the hit. From the share of the time that has passed to the moment of the scene.
+var BATTLE_SLOW = [[0, 0], [0.18, 0.24], [0.3, 0.4], [0.74, 0.68], [1, 1]];
+function battleSlow(u) {
+  for (var i = 1; i < BATTLE_SLOW.length; i++) {
+    var a = BATTLE_SLOW[i - 1], b = BATTLE_SLOW[i];
+    if (u <= b[0]) return battleLerp(a[1], b[1], battleClamp((u - a[0]) / (b[0] - a[0])));
+  }
+  return u;
+}
+// The moment the target is beaten, and how far its defeat has come (0 to 1). After a miss it is the second blow that counts.
+var BATTLE_DOWN_AT = { hit: 0.42, again: 0.55, 'return': 0.67, melee: 0.62 };
+function battleDefeatAt(t, miss) { return battleClamp((t - BATTLE_DOWN_AT[miss || 'hit']) / 0.3); }
+
+// One moment of a defeat. dir is the direction of the blow in radians. The unit moves by dx, dy (100 to a square), turns by rot degrees and has
+// the size `scale`; `turret` moves a tank's turret on its own; svg is drawn over it, round the middle of its square (0, 0).
+function battleDefeat(type, d, dir) {
+  var ux = Math.cos(dir), uy = Math.sin(dir), side = ux < -0.01 ? -1 : 1, out = { dx: 0, dy: 0, rot: 0, scale: 1, opacity: 1 - battleClamp((d - 0.7) / 0.3), turret: null, svg: '' }, i, p, q;
+  var trail = function(color) {   // smoke along the way it has come
+    var o = '';
+    for (i = 1; i <= 7; i++) { q = d - i * 0.07; if (q > 0) { p = battleDefeatPath(type, q, ux, uy, side); o += battleDot(p[0] + (battleNoise(i) - 0.5) * 8, p[1] - i * 2, 4 + i * 2.2, color, 0.6 * (1 - i / 8) * (1 - battleClamp((d - 0.8) / 0.2))); } }
+    return o;
+  };
+  p = battleDefeatPath(type, d, ux, uy, side); out.dx = p[0]; out.dy = p[1];
+  if (type === 'P') out.rot = side * 230 * d;                                                 // thrown back, head over heels
+  else if (type === 'N') { out.rot = side * 560 * d; out.scale = 1 - 0.4 * d; out.svg = trail('#3a322b'); }       // spins down
+  else if (type === 'Q') { out.rot = side * 150 * battleClamp(d * 1.4); out.scale = 1 - 0.55 * d; out.svg = trail('#4a4038'); }   // noses over and dives
+  else if (type === 'R') {                                                                    // the turret flies off, the hull burns
+    out.turret = { dx: side * 34 * d, dy: -150 * d + 165 * d * d, rot: side * 300 * d };
+    for (i = 0; i < 5; i++) { q = (d * 2.2 + i * 0.2) % 1; out.svg += battleDot((i - 2) * 11, -2 - 30 * q, 9 * (1 - q), i % 2 ? '#ff9a2b' : '#f2441d', 0.85 * (1 - q) * out.opacity); }
+  } else if (type === 'B') {                                                                  // the cover is blown to rags
+    out.scale = 1 - 0.3 * battleClamp(d * 2); out.dy += 10 * battleClamp(d * 2); out.rot = side * 24 * d;
+    for (i = 0; i < 14; i++) {
+      q = i * 0.449 + 0.3; p = (16 + 46 * (1 - (1 - d) * (1 - d))) * (0.7 + 0.5 * battleNoise(i));
+      out.svg += '<path d="M-6 -3L2 -5L6 2L-1 5Z" transform="translate(' + battleN(Math.cos(q) * p) + ' ' + battleN(Math.sin(q) * p - 14 + 34 * d * d) + ') rotate(' + battleN(i * 47 + d * 260) + ')" fill="' + ['#8a7d5b', '#5d6a3f', '#3d4850'][i % 3] + '" fill-opacity="' + out.opacity.toFixed(2) + '"/>';
+    }
+  }
+  return out;
+}
+function battleDefeatPath(type, d, ux, uy, side) {
+  if (type === 'P') return [ux * 62 * d, uy * 62 * d - 46 * Math.sin(Math.PI * d)];
+  if (type === 'N') return [side * (44 * d + 12 * Math.sin(d * 9)), 62 * d * d - 26 * Math.sin(Math.PI * d)];
+  if (type === 'Q') return [side * 92 * d, 78 * d * d - 34 * Math.sin(Math.PI * d)];
+  return [ux * 5 * battleClamp(d * 4), uy * 5 * battleClamp(d * 4)];
+}
+
+// Special fights: sniper against sniper (the other one shoots first and misses), tank against tank (a shell bounces off the armour), and a
+// rifleman who brings down a jet with a launcher.
+function battleDuel(attacker, target) { return { BB: 'snipers', RR: 'tanks', PQ: 'launcher' }[attacker + target] || null; }
+function battleDuelSvg(duel, A, B, t) {
+  var ang = Math.atan2(B[1] - A[1], B[0] - A[0]), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = Math.cos(ang), uy = Math.sin(ang), o = '', f, i, p;
+  var at = function(d, s) { return [A[0] + ux * d - uy * s, A[1] + uy * d + ux * s]; };
+  if (duel === 'snipers') {
+    f = battleClamp(t / 0.08); if (f < 1) o += battleDot(B[0] + 5, B[1] - 14, 13 * Math.sin(Math.PI * f), '#fff', 0.9);         // a glint in its scope
+    f = battleClamp((t - 0.08) / 0.1); if (f > 0 && f < 1) o += battleFlash(at(L - 44, 0), ang + Math.PI, 1) + battleLine(at(L - 44, 0), at(battleLerp(L - 44, -46, f), 30 * f), '#ffb09a', 3, 0.9);
+  } else if (duel === 'tanks') {
+    f = battleClamp((t - 0.02) / 0.11); if (f > 0 && f < 1) o += battleFlash(at(L - 60, 0), ang + Math.PI, 1.6 * (1 - f)) + battleLine(at(battleLerp(L - 60, 30, Math.max(0, f - 0.35)), 0), at(battleLerp(L - 60, 30, f), 0), '#ff9a5c', 8, 0.85);
+    f = battleClamp((t - 0.13) / 0.14); if (f > 0 && f < 1) for (i = 0; i < 9; i++) { p = ang - 1.6 + i * 0.4; o += battleLine([A[0] + ux * 32 + Math.cos(p) * 34 * f, A[1] + uy * 32 + Math.sin(p) * 34 * f], [A[0] + ux * 32 + Math.cos(p) * (34 * f + 9), A[1] + uy * 32 + Math.sin(p) * (34 * f + 9)], i % 2 ? '#fff3b8' : '#ffb83c', 3, 1 - f); }
+  } else if (duel === 'launcher') {
+    f = battleClamp((t - 0.2) / 0.2);
+    if (f > 0 && f < 0.5) o += battleFlash(at(38, 0), ang, 1.3) + battleDot(at(-34, 0)[0], at(-34, 0)[1], 10 + 30 * f, '#d9c9a3', 0.6 * (1 - 2 * f));   // the blast behind the tube
+    if (f > 0 && t < 0.6) for (i = 0; i < 9; i++) { p = f * i / 9; o += battleDot(at(battleLerp(34, L, p), 9 * Math.sin(p * 9))[0], at(battleLerp(34, L, p), 9 * Math.sin(p * 9))[1], 5 + 5 * (1 - p), '#e8e2d4', 0.6 * (1 - battleClamp((t - 0.4) / 0.2))); }
+    if (f > 0 && f < 1) { p = at(battleLerp(34, L, f), 9 * Math.sin(f * 9)); o += battleDot(p[0], p[1], 7, '#ff9a2b', 1); }
+  }
+  return o;
+}
+// How a unit gets to its square, for go from 0 to 1: a rifleman and the commander march, a tank leaves tracks.
+function battleStep(type, go) { var s = go > 0 && go < 1 ? Math.sin(go * Math.PI * 4) : 0; return type === 'P' || type === 'K' ? { dy: -7 * Math.abs(s), rot: 5 * s } : { dy: 0, rot: 0 }; }
+function battleTracks(A, B, go, fade) {
+  if (go <= 0 || fade <= 0) return '';
+  var L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / L * 21, ny = (B[0] - A[0]) / L * 21;
+  return [-1, 1].map(function(s) {
+    return '<path d="M' + battleN(A[0] + nx * s) + ' ' + battleN(A[1] + ny * s) + 'L' + battleN(battleLerp(A[0], B[0], go) + nx * s) + ' ' + battleN(battleLerp(A[1], B[1], go) + ny * s) + '" stroke="#2b2622" stroke-width="9" stroke-dasharray="4 4" stroke-opacity="' + (0.4 * fade).toFixed(2) + '" fill="none"/>';
+  }).join('');
+}
+/* BATTLE_DUELS_END */
+/* BOARD PART END battle-duels.js */
+/* BOARD PART battle-effects.js - do not edit here: edit skills/chess-coach/board/battle-effects.js, then run node skills/chess-coach/scripts/build-board.js */
+// The Battle-Zone theme's captures (Michael, 2026-12-23, #4457). The move itself is played and drawn at once, as in every theme. What follows here
+// runs on a layer of its own above the board: the piece that captured is hidden on its new square while a copy of it aims, fires and drives
+// there. So nothing waits for an effect: the board always shows and accepts the real position, and the next move ends the scene at once.
+// The drawing functions are pure (progress in, SVG text out); coordinates are 100 per square, from the top left of the board as it is shown.
+/* BATTLE_FX_START */
+var BATTLE_CAPTURE_MS = 700;
+var BATTLE_IMPACT = 0.4;                    // the share of the scene at which the shot arrives
+var BATTLE_MISS_MS = 1100;                  // a miss takes longer: the first shot goes wide, and only what follows decides it
+var BATTLE_GUN = { P: -24, B: -45, R: 0, K: -12, N: 180, Q: 0 };       // where each unit's weapon points as drawn, in degrees
+// The weak spot of each unit, in the coordinates of its drawing: visor, scope eye, vision slit, cockpit, sunglasses.
+var BATTLE_WEAK = { P: [50, 37], B: [55, 35.5], R: [60, 39], N: [34, 33], Q: [50, 24], K: [50, 37] };
+
+function battleClamp(v) { return Math.max(0, Math.min(1, v)); }
+function battleLerp(a, b, t) { return a + (b - a) * t; }
+function battleNoise(i) { var x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }   // the same "random" shapes every time
+function battleN(v) { return Math.round(v * 10) / 10; }
+// The weak spot as a share of the square's width and height: a piece fills 95.45% of its square, its drawing is 102 wide and 99 high.
+function battleWeakSpot(type) {
+  var w = BATTLE_WEAK[type];
+  return [0.5 + (w[0] + 1 - 51) * 0.9545 / 102, 0.5 + (w[1] + 2 - 49.5) * 0.9545 / 102];
+}
+// Did a pointer at (x, y), measured from the square's corner, hit the weak spot? 22% of the square wide, but at least 14 px (24 px for a finger).
+function battleHitsWeakSpot(type, x, y, size, touch) {
+  var w = battleWeakSpot(type);
+  return Math.hypot(x - w[0] * size, y - w[1] * size) <= Math.max(0.11 * size, touch ? 12 : 7);
+}
+function battleDot(x, y, r, fill, opacity) { return '<circle cx="' + battleN(x) + '" cy="' + battleN(y) + '" r="' + battleN(Math.max(0, r)) + '" fill="' + fill + '" fill-opacity="' + battleClamp(opacity).toFixed(2) + '"/>'; }
+function battleLine(a, b, color, width, opacity) {
+  return '<path d="M' + battleN(a[0]) + ' ' + battleN(a[1]) + 'L' + battleN(b[0]) + ' ' + battleN(b[1]) + '" stroke="' + color + '" stroke-width="' + width.toFixed(1) + '" stroke-opacity="' + battleClamp(opacity).toFixed(2) + '" stroke-linecap="round" fill="none"/>';
+}
+function battleRing(x, y, r, color, width, opacity) { return '<circle cx="' + battleN(x) + '" cy="' + battleN(y) + '" r="' + battleN(r) + '" fill="none" stroke="' + color + '" stroke-width="' + width.toFixed(1) + '" stroke-opacity="' + battleClamp(opacity).toFixed(2) + '"/>'; }
+function battleBoom(x, y, s, p, seed) {
+  if (p <= 0 || p >= 1) return '';
+  var o = '', q = 1 - Math.pow(1 - p, 3), i, a, r;
+  for (i = 0; i < 9; i++) { a = i * 0.7 + battleNoise(i + seed); r = s * (0.12 + 0.42 * q) * (0.6 + 0.6 * battleNoise(i * 3 + seed)); o += battleDot(x + Math.cos(a) * r, y + Math.sin(a) * r - s * 0.25 * p, s * (0.12 + 0.2 * q) * (0.7 + 0.5 * battleNoise(i + 9 * seed)), '#2b2622', 0.62 * (1 - p) * battleClamp(p * 6)); }
+  for (i = 0; i < 10; i++) { a = i * 0.628 + battleNoise(i * 7 + seed) * 0.6; r = s * 0.36 * q * (0.5 + 0.7 * battleNoise(i * 5 + seed)); o += battleDot(x + Math.cos(a) * r, y + Math.sin(a) * r, s * 0.23 * (1 - p * 0.75) * (0.6 + 0.6 * battleNoise(i * 2 + seed)), ['#ff6a1f', '#ff9a2b', '#ffc94d', '#f2441d'][i % 4], 1.25 - p * 1.5); }
+  o += battleDot(x, y, s * 0.27 * (1 - p), '#fff6d0', 1.3 - p * 2.2) + battleRing(x, y, s * (0.15 + 0.72 * q), '#ffe3a1', s * 0.06 * (1 - p) + 0.4, 0.9 * (1 - p));
+  for (i = 0; i < 12; i++) {
+    a = i * 0.5236 + battleNoise(i * 11 + seed) * 0.5; r = s * (0.25 + 0.62 * q) * (0.8 + 0.4 * battleNoise(i * 13 + seed));
+    var fall = s * 0.25 * p * p, back = r - s * 0.13 * (1 - p);
+    o += battleLine([x + Math.cos(a) * back, y + Math.sin(a) * back + fall], [x + Math.cos(a) * r, y + Math.sin(a) * r + fall], i % 3 ? '#ffd36b' : '#3a322b', i % 3 ? 2 : 4.5, 1 - p);
+  }
+  return o;
+}
+function battleFlash(p, angle, scale) {
+  return '<g transform="translate(' + battleN(p[0]) + ' ' + battleN(p[1]) + ') rotate(' + battleN(angle * 180 / Math.PI) + ') scale(' + scale.toFixed(2) + ')"><path d="M0 0L10 -8L16 -3L36 0L16 3L10 8Z" fill="#ffb62e"/><path d="M0 0L8 -4L22 0L8 4Z" fill="#fffbe0"/><circle r="15" fill="#ffd36b" fill-opacity=".28"/></g>';
+}
+// The red corners round a target; k = half their width.
+function battleLock(x, y, k) {
+  var c = k * 0.38, d = '';
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(q) { d += 'M' + battleN(x + q[0] * k) + ' ' + battleN(y + q[1] * (k - c)) + 'V' + battleN(y + q[1] * k) + 'H' + battleN(x + q[0] * (k - c)); });
+  return '<path class="bzLock" d="' + d + '" fill="none" stroke="#ff4a2e" stroke-width="5"/>';
+}
+function battleSight(x, y, r) {
+  return '<path class="bzSpot" d="M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0M' + x + ' ' + (y - r - 5) + 'v9M' + x + ' ' + (y + r + 5) + 'v-9M' + (x - r - 5) + ' ' + y + 'h9M' + (x + r + 5) + ' ' + y + 'h-9" fill="none" stroke="#ffd23c" stroke-width="2.6"/>';
+}
+// What marks a square the picked unit may go to: arrows on a free one, the red corners and the weak spot on a target (type: the unit there).
+function battleTargetSvg(type, plain) {   // plain: a target without a weak spot, when no effects are shown
+  var w = type ? battleWeakSpot(type) : null;
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%">' + (type ? battleLock(50, 50, 44) + (plain ? '' : battleSight(battleN(w[0] * 100), battleN(w[1] * 100), 11))
+    : '<path d="M35 56L50 41L65 56M35 70L50 55L65 70" fill="none" stroke="#14181a" stroke-opacity=".55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M35 56L50 41L65 56M35 70L50 55L65 70" fill="none" stroke="#35d6ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>') + '</svg>';
+}
+// One moment of a capture. type: the capturing unit; A, B: the centres of its old and new square; t: 0 to 1; head: null, or { type, color } of
+// the unit that is hit on its weak spot. -> { svg, dx, dy, lift, gun (degrees), mirror, target (still standing?), shake }.
+function battleScene(type, A, B, t, head, wide, target) {   // target: the type of the unit under attack, for the special fights
+  var duel = target && !head ? battleDuel(type, target) : null;   // wide: a shot that will miss draws no lock on the point it flies to
+  var W = B;
+  if (head) { var w = battleWeakSpot(head.type); W = [B[0] - 50 + w[0] * 100, B[1] - 50 + w[1] * 100]; }
+  var ang = Math.atan2(B[1] - A[1], B[0] - A[0]), L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = Math.cos(ang), uy = Math.sin(ang);
+  var at = function(d, side) { return [A[0] + ux * d - uy * (side || 0), A[1] + uy * d + ux * (side || 0)]; };
+  var aim = battleClamp(t / 0.24), fire = battleClamp((t - 0.24) / 0.18), hit = battleClamp((t - BATTLE_IMPACT) / 0.6), go = battleClamp((t - 0.68) / 0.26), ease = 1 - Math.pow(1 - go, 3);
+  var out = { svg: '', dx: (B[0] - A[0]) * ease, dy: (B[1] - A[1]) * ease, lift: 0, gun: 0, mirror: false, target: hit < 0.08, shake: 0 }, o = '', i, f, m;
+  out.mirror = type === 'N' ? ux > 0.01 : ux < -0.01;
+  var turn = (out.mirror ? 180 - ang * 180 / Math.PI : ang * 180 / Math.PI) - BATTLE_GUN[type];
+  out.gun = type === 'Q' ? 0 : (((turn + 540) % 360) + 360) % 360 - 180;
+  out.gun *= aim * (1 - go);
+  if (t < 0.42 && !wide) o += battleLock(B[0], B[1], 41 + 14 * (1 - aim));
+  if (type === 'N') { out.lift = Math.sin(Math.PI * battleClamp((t - 0.06) / 0.88)); f = 0.45 * battleClamp((t - 0.08) / 0.32) + 0.55 * ease; out.dx = (B[0] - A[0]) * f; out.dy = (B[1] - A[1]) * f; }
+  if (type === 'Q') out.lift = battleClamp(t / 0.15) * (1 - battleClamp((t - 0.86) / 0.14));
+  if (head) {   // one precise shot, whoever fires it; glass and sparks, and the helmet or cap of a soldier flies off
+    var from = at(type === 'R' ? 60 : 44), dir = Math.atan2(W[1] - from[1], W[0] - from[0]);
+    if (t < 0.42) o += battleSight(battleN(W[0]), battleN(W[1]), 11) + battleLine(from, [battleLerp(from[0], W[0], aim), battleLerp(from[1], W[1], aim)], '#ffd23c', 1.8, 0.9);
+    if (fire > 0 && fire < 1) o += battleFlash(from, dir, 1.2);
+    if (fire > 0 && hit < 1) o += battleLine(from, [battleLerp(from[0], W[0], battleClamp(fire * 2)), battleLerp(from[1], W[1], battleClamp(fire * 2))], '#fff3b8', 3 + 5 * hit, 0.9 * (1 - hit * 1.6));
+    if (hit > 0 && hit < 1) {
+      var fade = 1 - hit, glow = head.color === 'w' ? '#35d6ff' : '#ff5130';
+      for (i = 0; i < 16; i++) {
+        var a = i * 0.393 + 0.2, r = (14 + 56 * (1 - fade * fade)) * (0.6 + 0.1 * ((i * 7) % 5));
+        o += '<path d="M0 -6L4 5L-4 3Z" transform="translate(' + battleN(W[0] + Math.cos(a) * r) + ' ' + battleN(W[1] + Math.sin(a) * r + 18 * hit * hit) + ') rotate(' + battleN(i * 50 + hit * 300) + ')" fill="' + (i % 3 ? '#ffd23c' : glow) + '" fill-opacity="' + fade.toFixed(2) + '"/>';
+      }
+      o += battleRing(W[0], W[1], 8 + 46 * hit, '#ffd23c', 6 * fade, 1) + battleDot(W[0], W[1], 20 * fade, '#fffbe0', 1);
+      if (head.type === 'P' || head.type === 'K') o += '<g transform="translate(' + battleN(W[0] + 44 * hit) + ' ' + battleN(W[1] - 10 - 95 * hit + 95 * hit * hit) + ') rotate(' + battleN(hit * 300) + ') scale(.85)" opacity="' + battleClamp(2 - hit * 2).toFixed(2) + '"><path d="M-16 6Q-18 -13 0 -13Q18 -13 16 6Z" fill="' + (head.color === 'w' ? '#dccfae' : '#3d4850') + '" stroke="#0b0e10" stroke-width="2"/></g>';
+      else o += battleBoom(B[0], B[1], 60, hit, 4);
+    }
+  } else {
+    if (duel) o += battleDuelSvg(duel, A, B, t);
+    if (type === 'P' && duel !== 'launcher') for (i = 0; i < 3; i++) { f = battleClamp((t - 0.24 - i * 0.045) / 0.08); if (f > 0 && f < 1) { if (f < 0.5) o += battleFlash(at(36), ang, 0.75); o += battleLine(at(Math.max(38, battleLerp(6, L - 34, f))), at(battleLerp(40, L, f)), '#ffe27a', 3.6, 1); } }
+    if (type === 'B') {
+      m = at(48); f = battleClamp(fire * 3);
+      if (t < 0.42) o += battleLine(m, [battleLerp(m[0], B[0], aim), battleLerp(m[1], B[1], aim)], '#ff4a2e', 1.8, 0.9);
+      if (fire > 0 && fire < 1) o += battleFlash(m, ang, 1.15 * (1 - fire * 0.6));
+      if (fire > 0) o += battleLine(m, [battleLerp(m[0], B[0], f), battleLerp(m[1], B[1], f)], '#fff', 2 + 6 * battleClamp((t - 0.24) / 0.4), 0.75 * (1 - battleClamp((t - 0.24) / 0.4)));
+    }
+    if (type === 'R') {
+      if (fire > 0 && fire < 1) o += battleFlash(at(62), ang, 2 * (1 - fire * 0.5)) + battleLine(at(battleLerp(60, L, Math.max(0, fire - 0.35))), at(battleLerp(60, L, fire)), '#ffd36b', 9, 0.75);
+      f = Math.sin(Math.PI * battleClamp((t - 0.24) / 0.2)) * 9; out.dx -= ux * f; out.dy -= uy * f;   // recoil
+    }
+    if (type === 'N') [-8, 8].forEach(function(side, n) {
+      f = battleClamp((t - 0.25 - n * 0.035) / 0.14); if (f <= 0 || f >= 1) return;
+      var h = [A[0] + (B[0] - A[0]) * 0.45 + side, A[1] + (B[1] - A[1]) * 0.45 - 20], p = [battleLerp(h[0], B[0], f), battleLerp(h[1], B[1], f)];
+      o += battleLine(h, p, '#e8e2d4', 6, 0.6) + battleDot(p[0], p[1], 5, '#ff9a2b', 1);
+    });
+    if (type === 'Q') [-1, 1].forEach(function(side, n) {
+      f = battleClamp((t - 0.18 - n * 0.03) / 0.2); if (f <= 0 || hit >= 1) return;
+      var d = '', p, q;
+      for (i = 0; i <= 12; i++) { q = f * i / 12; p = at(battleLerp(20, L, q), side * Math.sin(Math.PI * q) * (34 + L * 0.07)); d += (i ? 'L' : 'M') + battleN(p[0]) + ' ' + battleN(p[1]); }
+      o += '<path d="' + d + '" fill="none" stroke="#f1ece0" stroke-width="7" stroke-opacity="' + (0.65 * (1 - hit)).toFixed(2) + '" stroke-linecap="round"/>' + (f < 1 ? battleDot(p[0], p[1], 6.5, '#ff9a2b', 1) : '');
+    });
+    if (type === 'K') {
+      f = battleClamp((t - 0.18) / 0.22);
+      if (t < 0.42) o += battleLine(A, B, '#ff4a2e', 2, 0.8);
+      if (f > 0 && f < 1) { m = battleLerp(B[1] - 240, B[1], f); o += battleLine([B[0], m - 70], [B[0], m], '#f1ece0', 7, 0.6) + battleDot(B[0], m, 7, '#33302b', 1); }
+    }
+    o += battleBoom(B[0], B[1], { P: 46, B: 44, R: 84, N: 60, Q: 88, K: 74 }[type] * (duel === 'launcher' ? 1.6 : 1), hit, 5);
+    if (type === 'N') o += battleBoom(B[0] + 16, B[1] + 10, 48, battleClamp((hit - 0.08) / 0.92), 6);
+    if (type === 'Q') o += battleBoom(B[0] + 20, B[1] - 18, 56, battleClamp((hit - 0.13) / 0.87), 7);
+    if ((type === 'R' || type === 'Q') && hit > 0 && hit < 0.4) out.shake = (1 - hit * 2.5) * 4;
+  }
+  out.svg = o;
+  return out;
+}
+// What follows a miss, always ending in the capture (Michael, 2026-12-23): 'again' a second shot, 'return' the target hits back first and the
+// unit is damaged, 'melee' the unit closes in and strikes. Close targets are never shot at twice from afar, distant ones never struck.
+function battleMissKind(from, to, n) {
+  var near = Math.max(Math.abs(from[0] - to[0]), Math.abs(from[1] - to[1])) <= 100;
+  return [near ? 'melee' : 'again', 'return'][Math.floor(battleNoise(from[0] * 3 + from[1] * 7 + to[0] * 11 + to[1] * 13 + n * 17) * 2)];
+}
+// The computer's own captures have no click: about one in four of them misses first.
+function battleAutoMiss(from, to, n) { return battleNoise(from[0] + from[1] * 5 + to[0] * 19 + to[1] * 23 + n * 29) < 0.25; }
+// One moment of a capture whose first shot misses. off: where it goes, from the target's centre. Same result as battleScene, plus `health` (0 to 1).
+function battleMissScene(type, A, B, t, kind, off) {
+  var M = [B[0] + off[0], B[1] + off[1]], first = battleClamp(t / 0.34) * 0.42, from2 = kind === 'return' ? 0.56 : 0.4;
+  var second = t < from2 ? 0.24 * battleClamp(t / 0.12) : battleLerp(kind === 'melee' ? 0.42 : 0.2, 1, (t - from2) / (1 - from2));
+  var out = battleScene(type, A, B, kind === 'melee' ? 0.24 * battleClamp(t / 0.12) : second, null), o = t < from2 ? battleLock(B[0], B[1], 41) : kind === 'melee' ? '' : out.svg;
+  var dust = battleClamp((t - 0.32) / 0.34), i, go;
+  if (first < 0.42) o += battleScene(type, A, M, first, null, true).svg;
+  if (dust > 0 && dust < 1) { for (i = 0; i < 7; i++) o += battleDot(M[0] + (i - 3) * 9 * dust, M[1] - (12 + 7 * battleNoise(i)) * dust * 2, 5 + 13 * dust * battleNoise(i + 3), i % 2 ? '#d9c9a3' : '#8f8160', 0.75 * (1 - dust)); o += battleRing(M[0], M[1], 6 + 20 * dust, '#f2e6c4', 3 * (1 - dust), 1 - dust); }
+  out.health = null; out.shake = t < from2 ? 0 : out.shake;
+  if (type === 'N') {   // it stays in the air near the target between the two shots
+    go = battleClamp((second - 0.68) / 0.26); out.lift = battleClamp(t / 0.12) * (1 - battleClamp((t - 0.9) / 0.1));
+    i = 0.45 * battleClamp(t / 0.25) + 0.55 * (1 - Math.pow(1 - go, 3)); out.dx = (B[0] - A[0]) * i; out.dy = (B[1] - A[1]) * i;
+  }
+  if (type === 'Q') out.lift = battleClamp(t / 0.1) * (1 - battleClamp((t - 0.9) / 0.1));
+  if (kind === 'return') {
+    var back = battleClamp((t - 0.36) / 0.1), hurt = battleClamp((t - 0.45) / 0.3), me = [A[0] + out.dx, A[1] + out.dy - out.lift * 14], ang = Math.atan2(me[1] - B[1], me[0] - B[0]), muzzle = [B[0] + Math.cos(ang) * 34, B[1] + Math.sin(ang) * 34];
+    if (back > 0 && back < 1) o += battleFlash(muzzle, ang, 1.1) + battleLine(muzzle, [battleLerp(muzzle[0], me[0], back), battleLerp(muzzle[1], me[1], back)], '#ff8a5c', 4, 0.95);
+    o += battleBoom(me[0], me[1], 46, hurt, 8);
+    if (t > 0.3) {
+      out.health = 1 - 0.65 * battleClamp((t - 0.45) / 0.12);
+      var fade = 1 - battleClamp((t - 0.92) / 0.08), bar = 64 * out.health;
+      o += '<g opacity="' + fade.toFixed(2) + '"><rect x="' + battleN(me[0] - 34) + '" y="' + battleN(me[1] - 58) + '" width="68" height="10" rx="2" fill="#14181a"/><rect x="' + battleN(me[0] - 32) + '" y="' + battleN(me[1] - 56) + '" width="' + battleN(bar) + '" height="6" rx="1" fill="' + (out.health > 0.6 ? '#66e08a' : '#ff7b3d') + '"/></g>';
+    }
+  }
+  if (kind === 'melee') {   // dash to the target, a slash, and the target is down
+    var dash = battleClamp((t - 0.42) / 0.14), blow = battleClamp((t - 0.54) / 0.16), land = battleClamp((t - 0.72) / 0.16), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, reach = (L - 46) / L;
+    i = battleLerp(reach * dash * dash, 1, land * land * (3 - 2 * land)); if (dash > 0) { if (type === 'N') i = Math.max(i, 0.45); out.dx = (B[0] - A[0]) * i; out.dy = (B[1] - A[1]) * i; }
+    out.gun *= 1 - land; out.target = blow < 0.5;
+    if (blow > 0 && blow < 1) {
+      var a0 = -2.4 + 2.6 * Math.max(0, blow - 0.45), a1 = -2.4 + 2.6 * Math.min(1, blow * 1.5), arc = function(a, r) { return battleN(B[0] + Math.cos(a) * r) + ' ' + battleN(B[1] + Math.sin(a) * r); };
+      o += '<path d="M' + arc(a0, 44) + 'A44 44 0 0 1 ' + arc(a1, 44) + 'A56 56 0 0 0 ' + arc(a0, 44) + 'Z" fill="#fff" fill-opacity="' + (1 - blow * 0.6).toFixed(2) + '" stroke="#bfefff" stroke-width="2"/>';
+    }
+    o += battleBoom(B[0], B[1], 56, battleClamp((t - 0.6) / 0.4), 3);
+  }
+  out.svg = o;
+  return out;
+}
+/* BATTLE_FX_END */
+
+var battleEffects = 2;        // the "Battle effects" setting: 0 off, 1 light (no shaking, no idle movement), 2 full, 3 cinematic (slow motion)
+var battleSeenFen = null;     // the position of the last board drawing: one move further is a move to show
+var battleFlipped = null;     // the side of the board shown at the last drawing
+var battleAim = null;         // { from, to, head, miss (null, or where the shot goes), dropped }: how the player made the move that is being played
+var battleRuns = [];          // running scenes; only the newest still moves units, older ones fade out
+function battleOn() { return duoThemeId >= 3; }
+function battleShows() { return battleOn() && battleEffects > 0 && !prefersReducedMotion(); }   // else there is nothing to aim for either
+
+function battleRemoveUnits(run) {
+  if (!run.units) return;
+  run.units = false; run.unit.remove(); run.victim.remove(); boardEl.style.transform = '';
+  var span = boardEl.querySelector('[data-square="' + run.move.to + '"] > span[data-from-square]');
+  if (span) span.style.visibility = '';
+}
+function battleEnd(run) { battleRemoveUnits(run); run.layer.remove(); battleRuns = battleRuns.filter(function(r) { return r !== run; }); }
+function battleStopAll() { battleStopEvents(); battleRuns.slice().forEach(battleEnd); }
+function battleCentre(sq) {
+  var f = sq.charCodeAt(0) - 97, r = 8 - Number(sq[1]);
+  return [(flipped ? 7 - f : f) * 100 + 50, (flipped ? 7 - r : r) * 100 + 50];
+}
+function battleUnit(layer, piece, centre) {
+  var el = document.createElement('div');
+  el.style.cssText = 'position:absolute; width:12.5%; height:12.5%; padding:' + (12.5 * 0.02275) + '%; box-sizing:border-box; left:' + (centre[0] - 50) / 8 + '%; top:' + (centre[1] - 50) / 8 + '%;';
+  el.innerHTML = pieceSvg(piece);
+  layer.appendChild(el);
+  return el;
+}
+function battleStart(move, aim) {
+  var run = { move: move, flipped: flipped, start: performance.now(), skip: 0, ms: BATTLE_CAPTURE_MS, units: true, miss: null, dropped: !!(aim && aim.dropped) }, taken = capturedPieceSquare(move);
+  run.type = move.piece.toUpperCase(); run.from = battleCentre(move.from); run.to = battleCentre(move.to); run.hitAt = battleCentre(taken);
+  battleHeads[move.after] = !!(aim && aim.head);
+  run.head = aim && aim.head ? { type: move.captured.toUpperCase(), color: move.color === 'w' ? 'b' : 'w' } : null;
+  if (aim ? aim.miss : battleAutoMiss(run.from, run.hitAt, game.history().length)) {
+    run.off = aim ? aim.miss : [run.to[0] < 400 ? 48 : -48, 26];
+    run.miss = run.dropped ? 'melee' : battleMissKind(run.from, run.hitAt, game.history().length); run.ms = BATTLE_MISS_MS;
+  }
+  run.cine = battleEffects === 3; if (run.cine) run.ms = run.miss ? BATTLE_CINEMATIC_MISS_MS : BATTLE_CINEMATIC_MS;
+  var layer = run.layer = document.createElement('div');
+  layer.className = 'battleLayer'; layer.setAttribute('aria-hidden', 'true');
+  layer.dataset.unit = run.type; layer.dataset.shot = run.head ? 'headshot' : run.miss ? 'miss' : 'hit'; if (run.miss) layer.dataset.miss = run.miss;
+  run.victim = battleUnit(layer, { type: move.captured, color: move.color === 'w' ? 'b' : 'w' }, run.hitAt);
+  run.unit = battleUnit(layer, { type: move.piece, color: move.color }, run.from);
+  run.gun = run.unit.querySelector('.bz-gun');
+  layer.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 800 800"></svg>' + (run.head ? '<b>HEADSHOT</b>' : run.miss ? '<b>MISS</b>' : ''));
+  run.svg = layer.querySelector(':scope > svg');
+  if (run.head || run.miss) { var label = layer.lastElementChild; label.style.left = Math.max(17, Math.min(83, run.hitAt[0] / 8)) + '%'; label.style.top = (run.hitAt[1] > 100 ? run.hitAt[1] - 75 : run.hitAt[1] + 75) / 8 + '%'; }
+  boardEl.parentElement.appendChild(layer);
+  battleRuns.push(run);
+  if (run.dropped) { run.skip = run.miss ? 0.54 : run.cine ? 0.3 : BATTLE_IMPACT; battleRemoveUnits(run); }   // the player has put the unit on its square by hand: it stays there, and only the hit is shown
+  battleFrame(run);
+}
+// The beaten unit: its steel plate is gone, and the rest of it falls, spins or flies apart.
+function battlePose(run, down, d) {
+  run.victim.style.visibility = d < 1 ? '' : 'hidden';
+  if (!down) return;
+  run.victim.style.zIndex = 1;   // in front of the explosion
+  var svg = run.victim.firstElementChild, base = svg.querySelector('.bz-base'), turret = svg.querySelector('.bz-turret');
+  if (base) base.style.display = 'none';
+  svg.style.transformOrigin = '50% 50%'; svg.style.opacity = down.opacity.toFixed(2);
+  run.victim.style.transform = 'translate(' + battleN(down.dx) + '%,' + battleN(down.dy) + '%)';
+  svg.style.transform = 'rotate(' + battleN(down.rot) + 'deg) scale(' + down.scale.toFixed(2) + ')';
+  if (turret && down.turret) { turret.style.transformOrigin = '46px 38px'; turret.style.transform = 'translate(' + battleN(down.turret.dx) + 'px,' + battleN(down.turret.dy) + 'px) rotate(' + battleN(down.turret.rot) + 'deg)'; }
+}
+function battleProgress(run) { var u = run.skip + (performance.now() - run.start) / run.ms; return run.cine && !run.miss ? battleSlow(u) : u; }
+// Is a fight in slow motion still to be watched? Judged by the clock, so also in a hidden tab it ends by itself.
+function battleFighting() {
+  return battleEffects === 3 && battleShows() && battleRuns.some(function(run) { return run.cine && battleProgress(run) < 1; });
+}
+// The computer's move in training `t`, or the next line (`timer` 'lineTimer'), after `ms`. With "Cinematic" it waits for the end of the fight. That is asked when the move is due, not
+// when it is planned: in Train the reply is planned before the board has drawn the player's capture.
+function battleReply(t, lineId, play, ms, timer) {
+  timer = timer || 'opponentTimer';
+  t[timer] = setTimeout(function due() {
+    if (train !== t || t.lineId !== lineId) return;
+    if (battleFighting()) t[timer] = setTimeout(due, 60);
+    else play();
+  }, ms);
+}
+function battleFrame(run) {
+  if (battleRuns.indexOf(run) < 0) return;
+  if (!battleShows()) { battleStopAll(); return; }   // for example "reduce motion" switched on during a scene
+  var t = battleProgress(run);
+  if (t >= 1) { battleEnd(run); return; }
+  var s = run.miss ? battleMissScene(run.type, run.from, run.hitAt, t, run.miss, run.off) : battleScene(run.type, run.from, run.hitAt, t, run.head, false, run.move.captured.toUpperCase());
+  var d = battleDefeatAt(t, run.miss), go = battleClamp((t - 0.68) / 0.26), down = run.units && d > 0 && d < 1 ? battleDefeat(run.move.captured.toUpperCase(), d, Math.atan2(run.hitAt[1] - run.from[1], run.hitAt[0] - run.from[0])) : null;
+  run.svg.innerHTML = (run.units && run.type === 'R' ? battleTracks(run.from, run.to, go, 1 - battleClamp((t - 0.9) / 0.1)) : '') + (down && down.svg ? '<g transform="translate(' + run.hitAt.join(' ') + ')">' + down.svg + '</g>' : '') + s.svg;
+  run.layer.classList.toggle('battleSays', run.miss ? t >= 0.33 && t < 0.62 : t >= BATTLE_IMPACT);
+  if (run.units) {
+    var ep = run.hitAt !== run.to ? battleClamp((t - 0.68) / 0.26) : 0;   // en passant: the shot goes to one square, the unit to another
+    run.unit.style.transform = 'translate(' + battleN(s.dx + (run.to[0] - run.hitAt[0]) * ep) + '%,' + battleN(s.dy + (run.to[1] - run.hitAt[1]) * ep - s.lift * 14 + battleStep(run.type, go).dy) + '%) rotate(' + battleN(battleStep(run.type, go).rot) + 'deg) scale(' + (s.mirror ? -1 : 1) * (1 + 0.14 * s.lift) + ',' + (1 + 0.14 * s.lift) + ')';
+    if (run.gun) run.gun.style.transform = 'rotate(' + battleN(s.gun) + 'deg)';
+    battlePose(run, down, d);
+    boardEl.style.transform = battleEffects >= 2 && s.shake > 0.3 ? 'translate(' + battleN(Math.sin(t * 160) * s.shake) + 'px,' + battleN(Math.cos(t * 130) * s.shake) + 'px)' : '';
+  }
+  requestAnimationFrame(function() { battleFrame(run); });
+}
+// The next move is on the board: the units of this scene are where they belong, and what is left of the blast fades out.
+function battleSettle(run) {
+  battleRemoveUnits(run);
+  var t = battleProgress(run);
+  if (run.cine) { run.cine = false; run.ms = run.miss ? BATTLE_MISS_MS : BATTLE_CAPTURE_MS; run.start = performance.now(); run.skip = t; }   // no slow motion any more
+  if (run.miss ? t < 0.7 : t < BATTLE_IMPACT) { run.miss = null; run.ms = BATTLE_CAPTURE_MS; run.start = performance.now(); run.skip = BATTLE_IMPACT; }
+}
+// Called at the end of every board drawing (renderBoard), which has replaced all pieces: shows a capture that was just played.
+function battleAfterRender(displayGame) {
+  var fen = displayGame.fen(), before = battleSeenFen;
+  battleSeenFen = isAtLive() ? fen : null;   // coming back from an earlier position is no new move
+  var aimed = battleAim; battleAim = null;   // it belongs to the move being drawn now, or to one that was refused
+  if (!game.history().length) battleHeads = {};   // a new game
+  if (!battleShows() || !isAtLive() || document.hidden) { battleStopAll(); return; }
+  if (battleFlipped !== flipped) { battleFlipped = flipped; battleStopAll(); }
+  if (fen !== before) {
+    var last = before && game.history().length ? game.history({ verbose: true }).pop() : null;
+    if (last && last.before === before && last.after === fen) {
+      battleRuns.forEach(battleSettle); battleStopEvents();
+      var aim = aimed && aimed.from === last.from && aimed.to === last.to ? aimed : null;
+      if (last.captured) battleStart(last, aim);
+      battleStartEvents(last, displayGame, battleRuns.some(function(r) { return r.move === last && r.miss; }));
+    } else battleStopAll();
+  }
+  if (battleEffects !== 3) battleRuns.forEach(function(run) { if (run.cine) battleSettle(run); });   // "Cinematic" was switched off
+  battleRuns.forEach(function(run) {
+    var span = run.units && boardEl.querySelector('[data-square="' + run.move.to + '"] > span[data-from-square]');
+    if (span) span.style.visibility = 'hidden';
+  });
+  battleHideCrated(); battleIdleStart();
+}
+// What the pointer is on, on the square `sq` with a unit: 'head' its weak spot, 'hit' the unit, 'miss' the ground beside it. A little beside the
+// unit still counts as a hit: 5% of the square with a mouse, 12 px with a finger.
+function battlePointer(sq, ev) {
+  var piece = game.get(sq), cell = boardEl.querySelector('[data-square="' + sq + '"]');
+  if (!piece || !cell || !ev || typeof ev.clientX !== 'number') return { shot: 'hit' };
+  var box = cell.getBoundingClientRect(), touch = ev.pointerType === 'touch', near = touch ? 12 : 0.05 * box.width, x = ev.clientX - box.left, y = ev.clientY - box.top;
+  if (battleHitsWeakSpot(piece.type.toUpperCase(), x, y, box.width, touch)) return { shot: 'head' };
+  for (var i = 0; i < 9; i++) {
+    var el = document.elementFromPoint(ev.clientX + (i ? Math.cos(i * 0.7854) * near : 0), ev.clientY + (i ? Math.sin(i * 0.7854) * near : 0));
+    if (el && el.ownerSVGElement && cell.contains(el)) return { shot: 'hit' };
+  }
+  var dx = x / box.width - 0.5, dy = y / box.height - 0.5, l = Math.hypot(dx, dy) || 1;
+  return { shot: 'miss', off: [battleN(dx / l * 54), battleN(dy / l * 54)] };   // the shot goes past the unit on the side of the click
+}
+// The player is about to make a move, by a click or by dropping the piece: remember how. It never changes the move.
+function battleTakeAim(from, to, ev, dropped) {
+  var p = battleShows() ? battlePointer(to, ev) : null;
+  battleAim = p ? { from: from, to: to, head: p.shot === 'head', miss: p.off || null, dropped: dropped } : null;
+}
+// The sight turns gold while the pointer is on the weak spot of a target, and pale while a click would miss it.
+document.addEventListener('mousemove', function(ev) {
+  if (!battleShows()) return;
+  var targets = boardEl.querySelectorAll('[data-battle-target]');
+  if (!targets.length) return;
+  var sq = squareAtPoint(ev.clientX, ev.clientY);
+  targets.forEach(function(el) { var own = el.parentElement.dataset.square; var shot = own === sq ? battlePointer(own, ev).shot : ''; el.classList.toggle('battleAimed', shot === 'head'); el.classList.toggle('battleWide', shot === 'miss'); });
+});
+/* BOARD PART END battle-effects.js */
+/* BOARD PART battle-events.js - do not edit here: edit skills/chess-coach/board/battle-events.js, then run node skills/chess-coach/scripts/build-board.js */
+// The Battle-Zone theme between captures (#4457): dust behind a move, a shield on castling, a supply crate on promotion, a lock on a commander in
+// check, smoke at checkmate, one unit at a time that looks around, and the battle feed. All of it is only shown: no move waits for it.
+/* BATTLE_EVENTS_START */
+var BATTLE_UNIT_NAMES = { p: 'RIFLEMAN', n: 'HELICOPTER', b: 'SNIPER', r: 'TANK', q: 'JET', k: 'COMMANDER' };
+var BATTLE_EVENT_MS = { dust: 520, castle: 600, promotion: 800, check: 700, mate: 2600 };
+var BATTLE_CRATE_OPEN = 0.68;   // the share of the promotion scene at which the crate opens and the new unit stands there
+// What a move shows besides a capture, with the delay in ms: a check is announced when the target is down, after a miss that is later.
+function battleEventsOf(move, mate, check, missed) {
+  var list = [], wait = !move.captured ? 0 : missed ? 750 : 450;
+  if (/[kq]/.test(move.flags)) list.push({ kind: 'castle', wait: 0 });
+  else if (move.promotion) list.push({ kind: 'promotion', wait: wait });
+  else if (!move.captured) list.push({ kind: 'dust', wait: 0 });
+  if (mate) list.push({ kind: 'mate', wait: wait }); else if (check) list.push({ kind: 'check', wait: wait });
+  return list;
+}
+// One moment (t from 0 to 1) of an event as SVG in board units, 100 to a square: A is where the unit came from, B where it is shown.
+function battleEventScene(kind, A, B, t, type) {
+  var o = '', i, p, e, x, y;
+  t = battleClamp(t);
+  if (kind === 'dust') {
+    if (type === 'R') o += battleTracks(A, B, battleClamp(t / 0.4), 1 - battleClamp((t - 0.4) / 0.6));
+    for (i = 0; i < 6; i++) {
+      p = battleClamp((t - i * 0.07) / 0.62); if (p <= 0 || p >= 1) continue;
+      x = battleLerp(A[0], B[0], i / 6); y = battleLerp(A[1], B[1], i / 6) + 34;
+      o += battleDot(x + (battleNoise(i) - 0.5) * 22, y - 9 * p, 6 + 12 * p, i % 2 ? '#d9c9a3' : '#a8966c', 0.55 * (1 - p));
+    }
+  } else if (kind === 'castle') {
+    e = 1 - Math.pow(1 - battleClamp(t / 0.4), 3); p = 1 - battleClamp((t - 0.55) / 0.45);
+    o = '<path d="M0 -46C16 -36 30 -34 42 -34C42 4 30 32 0 48C-30 32 -42 4 -42 -34C-30 -34 -16 -36 0 -46Z" transform="translate(' + battleN(B[0]) + ' ' + battleN(B[1]) + ') scale(' + (0.5 + 0.5 * e).toFixed(2) + ')" fill="#35d6ff" fill-opacity="' + (0.28 * p).toFixed(2) + '" stroke="#9fefff" stroke-width="4" stroke-opacity="' + p.toFixed(2) + '"/>';
+  } else if (kind === 'promotion') {
+    if (t < BATTLE_CRATE_OPEN) {
+      p = t / BATTLE_CRATE_OPEN; x = B[0] + Math.sin(p * 5) * 7 * (1 - p); y = B[1] + 14 - (B[1] < 100 ? 45 : 120) * (1 - p);   // the top row has no room above it
+      o = '<g transform="translate(' + battleN(x) + ' ' + battleN(y) + ') scale(.85)" opacity="' + battleClamp(p * 5).toFixed(2) + '" stroke="#1d1a12" stroke-width="2"><path d="M-22 -16L-40 -58M22 -16L40 -58M-8 -16L-14 -58M8 -16L14 -58" fill="none" stroke="#f2ead2"/>' +
+        '<path d="M-42 -56C-38 -96 38 -96 42 -56C34 -63 22 -63 14 -56C8 -63 -8 -63 -14 -56C-22 -63 -34 -63 -42 -56Z" fill="#e2a32c"/><rect x="-24" y="-16" width="48" height="38" rx="3" fill="#8a7d5b"/><path d="M-24 3H24M-9 -16V22M9 -16V22" stroke="#4d4635" fill="none"/></g>';
+    } else {
+      p = (t - BATTLE_CRATE_OPEN) / (1 - BATTLE_CRATE_OPEN);
+      o = battleRing(B[0], B[1], 18 + 42 * p, '#ffd36b', 5 * (1 - p), 1 - p);
+      for (i = 0; i < 8; i++) { e = i * Math.PI / 4 + 0.3; x = 22 + 40 * p; o += battleLine([B[0] + Math.cos(e) * x, B[1] + Math.sin(e) * x], [B[0] + Math.cos(e) * (x + 9), B[1] + Math.sin(e) * (x + 9)], i % 2 ? '#8a7d5b' : '#ffd36b', 5, 1 - p); }
+    }
+  } else if (kind === 'check') {
+    e = battleClamp(t / 0.3); p = 1 - battleClamp((t - 0.7) / 0.3);
+    o = '<g opacity="' + p.toFixed(2) + '">' + battleLock(B[0], B[1], 41 + 22 * (1 - e)) + battleRing(B[0], B[1], 30 + 26 * battleClamp((t - 0.3) / 0.5), '#ff4a2e', 4, 1 - battleClamp((t - 0.3) / 0.5)) + '</g>';
+  } else if (kind === 'mate') {
+    for (i = 0; i < 12; i++) {
+      p = battleClamp((t - i * 0.02) / 0.4); if (p <= 0 || p >= 1) continue;
+      o += battleDot(B[0] + (battleNoise(i) - 0.5) * 60, B[1] + 34 - (50 + 40 * battleNoise(i + 7)) * p, 10 + 20 * p, i % 3 ? '#3a4046' : '#ff7b3d', (i % 3 ? 0.7 : 0.45) * (1 - p));
+    }
+    e = battleClamp((t - 0.25) / 0.2); p = 1 - battleClamp((t - 0.92) / 0.08);   // out of the smoke comes a white flag
+    if (e > 0 && p > 0) {
+      x = B[0] + 26; y = B[1] + 30 - 78 * e; i = Math.sin(t * 40) * 4;
+      o += '<g opacity="' + p.toFixed(2) + '" stroke="#2f2a1e"><path d="M' + battleN(x) + ' ' + battleN(B[1] + 34) + 'V' + battleN(y) + '" stroke-width="4" stroke-linecap="round"/><path d="M' + battleN(x) + ' ' + battleN(y) + 'q12 ' + battleN(-6 + i) + ' 22 0t20 0v24q-10 ' + battleN(6 - i) + ' -20 0t-22 0Z" fill="#fff" stroke-width="2"/></g>';
+    }
+  }
+  return o;
+}
+// The rows of the battle feed, newest first: every capture up to the position shown. `points` is seen from `side`.
+function battleFeedRows(moves, side, heads) {
+  // after a promotion the pawn is named: it made the capture
+  var value = { p: 1, n: 3, b: 3, r: 5, q: 9 }, rows = [];
+  moves.forEach(function(m) {
+    if (m.captured) rows.unshift({ by: m.color, unit: BATTLE_UNIT_NAMES[m.piece], target: BATTLE_UNIT_NAMES[m.captured], points: (m.color === side ? 1 : -1) * value[m.captured], head: !!heads[m.after] });
+  });
+  return rows;
+}
+/* BATTLE_EVENTS_END */
+
+var BATTLE_FEED_ROWS = 5;
+var battleNotes = [];         // running events; the next move ends them
+var battleHeads = {};         // positions reached by a headshot, for the feed; kept until a new game or a reload
+var battleIdleTimer = null;
+
+function battleHideNew(note, hide) {   // a promoted unit steps out of its crate
+  var span = boardEl.querySelector('[data-square="' + note.to + '"] > span[data-from-square]');
+  if (span) span.style.visibility = hide ? 'hidden' : '';
+}
+function battleStopEvents() {   // also between two drawings ("reduce motion"), so a unit that is still in its crate is shown
+  battleNotes.splice(0).forEach(function(note) { note.layer.remove(); if (note.hides) battleHideNew(note, false); });
+}
+function battleNoteFrame(note) {
+  if (battleNotes.indexOf(note) < 0) return;
+  if (!battleShows()) { battleStopAll(); return; }
+  var t = (performance.now() - note.start - note.wait) / BATTLE_EVENT_MS[note.kind];
+  if (t >= 1) { battleNotes.splice(battleNotes.indexOf(note), 1); note.layer.remove(); if (note.hides) battleHideNew(note, false); return; }
+  note.layer.firstChild.innerHTML = t < 0 ? '' : battleEventScene(note.kind, note.from, note.at, t, note.type);
+  if (note.hides && t >= BATTLE_CRATE_OPEN) { note.hides = false; battleHideNew(note, false); }
+  requestAnimationFrame(function() { battleNoteFrame(note); });
+}
+function battleStartEvents(move, displayGame, missed) {
+  battleEventsOf(move, displayGame.isCheckmate(), displayGame.isCheck(), missed).forEach(function(event) {
+    var sq = move.to, layer = document.createElement('div');
+    if (event.kind === 'check' || event.kind === 'mate') sq = displayGame.findPiece({ type: 'k', color: displayGame.turn() })[0];
+    layer.className = 'battleLayer battleNote'; layer.dataset.event = event.kind; layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<svg viewBox="0 0 800 800"></svg>';
+    boardEl.parentElement.appendChild(layer);
+    var note = { kind: event.kind, wait: event.wait, start: performance.now(), from: battleCentre(move.from), at: battleCentre(sq), to: move.to, type: move.piece.toUpperCase(), layer: layer, hides: event.kind === 'promotion' && !move.captured };
+    battleNotes.push(note);
+    battleNoteFrame(note);
+  });
+}
+function battleHideCrated() { battleNotes.forEach(function(note) { if (note.hides) battleHideNew(note, true); }); }   // after a redraw
+
+// Idle: every 4 to 7 seconds one unit looks around. Only with full effects, in a visible tab, and not while a piece is picked.
+function battleIdleOn() { return battleShows() && battleEffects >= 2 && !document.hidden; }
+function battleIdle() {
+  battleIdleTimer = null;
+  if (!battleIdleOn()) return;   // the next drawing of the board starts it again
+  var units = boardEl.querySelectorAll('[data-square] > span[data-from-square] svg');
+  boardEl.querySelectorAll('.battleIdle').forEach(function(el) { el.classList.remove('battleIdle'); });
+  if (units.length && !selected && !battleRuns.length && !battleNotes.length) units[Math.floor(Math.random() * units.length)].classList.add('battleIdle');
+  battleIdleStart();
+}
+function battleIdleStart() { if (!battleIdleTimer && battleIdleOn()) battleIdleTimer = setTimeout(battleIdle, 4000 + Math.random() * 3000); }
+document.addEventListener('visibilitychange', battleIdleStart);
+
+// The feed under the coach: who took whom, up to the position shown.
+function battleRenderFeed(displayGame) {
+  var el = document.getElementById('battleFeed');
+  el.hidden = !battleOn();
+  if (el.hidden) return;
+  var side = duoIsTraining() ? train.color : friendlyColorForOrientation(flipped), rows = battleFeedRows(displayGame.history({ verbose: true }), side, battleHeads), heads = rows.filter(function(r) { return r.head; }).length;
+  document.getElementById('battleFeedHeads').textContent = heads ? heads + (heads === 1 ? ' HEADSHOT' : ' HEADSHOTS') : '';
+  document.getElementById('battleFeedList').innerHTML = rows.length ? rows.slice(0, BATTLE_FEED_ROWS).map(function(r) {
+    var other = r.by === 'w' ? 'b' : 'w';
+    return '<li><span><b data-team="' + r.by + '">' + r.unit + '</b> \u25b8 <b data-team="' + other + '">' + r.target + '</b>' + (r.head ? ' <i title="Headshot">\u2316 HEADSHOT</i>' : '') + '</span><span>' + (r.points > 0 ? '+' : '\u2212') + Math.abs(r.points) + '</span></li>';
+  }).join('') : '<li>No contact yet.</li>';
+}
+/* BOARD PART END battle-events.js */
 
 /* BUBBLE_FEEDBACK_START */
 // #3961: the "Feedback" link in every speech bubble. The message, position and mode are taken when the form opens, so the entry is about
@@ -5557,9 +6137,9 @@ var arrowDrag = null;       // { from, to, color, fen, startX, startY, moved } w
 var ARROW_COLORS = { green: 'rgb(21, 120, 27)', red: 'rgb(180, 30, 30)', blue: 'rgb(30, 90, 190)', gold: 'rgb(212, 160, 20)' };
 var ARROW_COLORS_DARK = { green: 'rgb(90, 210, 90)', red: 'rgb(255, 125, 125)', blue: 'rgb(110, 170, 255)', gold: 'rgb(230, 180, 50)' };  // for the dark AgentChess squares (#4396)
 var ARROW_COLORS_BATTLE = { green: 'rgb(0, 62, 14)', red: 'rgb(122, 0, 0)', blue: 'rgb(0, 30, 130)', gold: 'rgb(255, 232, 130)' };  // for sand and olive (#4457)
-// Sand and olive are too far apart for one colour to stand out on both: there each mark has an outline that is clear where its colour is not.
-function arrowOutline(name) { return duoThemeId === 3 ? (name === 'gold' ? 'rgb(29, 26, 18)' : 'rgb(255, 250, 235)') : null; }
-function arrowColor(name) { return (duoThemeId === 3 ? ARROW_COLORS_BATTLE : duoThemeId === 2 ? ARROW_COLORS_DARK : ARROW_COLORS)[name]; }
+// The two squares are too far apart for one colour to stand out on both: there each mark has an outline that is clear where its colour is not.
+function arrowOutline(name) { return duoThemeId === 4 ? 'rgb(4, 8, 5)' : duoThemeId === 3 ? (name === 'gold' ? 'rgb(29, 26, 18)' : 'rgb(255, 250, 235)') : null; }
+function arrowColor(name) { return (duoThemeId === 4 || duoThemeId === 2 ? ARROW_COLORS_DARK : duoThemeId === 3 ? ARROW_COLORS_BATTLE : ARROW_COLORS)[name]; }
 function arrowColorName(ev) { return ev.ctrlKey ? 'red' : ev.altKey ? 'blue' : ev.shiftKey ? 'gold' : 'green'; }
 function arrowGeometry(from, to) {
   var a = boardEl.querySelector('[data-square="' + from + '"]'), b = boardEl.querySelector('[data-square="' + to + '"]');
@@ -5713,6 +6293,7 @@ function onCustomDragUp(ev) {
     renderBoard();
     return;
   }
+  battleTakeAim(fromSq, dropSq, ev, true);  // #4457
   snapGhostToSquare(ghost, dropSq);  // the piece is visibly on its target now
   dropPending = true;
   var trainAtDrop = train, fenAtDrop = game.fen();
@@ -5813,8 +6394,10 @@ var USER_SETTINGS = [
     hint: 'Train: when a move is rejected as worse than the engine\'s best ("... Try another move."), ring the best move\'s piece and target square so you need not read the message.' },
   { key: 'agentResigns', label: 'Agent-chess may resign', unit: 'on/off', min: 0, max: 1, def: 1, kind: 'toggle',
     hint: 'Train, spar games: when agent-chess is hopelessly behind for three moves in a row it resigns. Turn this off to always play on until checkmate or a draw.' },
-  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 3, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone'],
-    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Battle-Zone turns the pieces into modern military units on sand and olive. Lichess is the default look.' }
+  { key: 'boardTheme', label: 'Board theme', unit: 'choice', min: 0, max: 4, def: 0, kind: 'choice', choices: ['Lichess', 'Duolingo', 'AgentChess', 'Battle-Zone', 'Battle-Zone Night'],
+    hint: 'Appearance: Duolingo has soft grey squares, rounded 3D pieces, a Claude Robot coach with a speech bubble, a points counter and a 20-minute clock. AgentChess uses the same screen with pieces that blend the Lichess and Duolingo styles. Battle-Zone turns the pieces into modern military units on sand and olive; Battle-Zone Night is the same on dark green. Lichess is the default look.' },
+  { key: 'battleEffects', label: 'Battle effects', unit: 'choice', min: 0, max: 3, def: 2, kind: 'choice', choices: ['Off', 'Light', 'Full', 'Cinematic'],
+    hint: 'Battle-Zone theme: units aim and fire when they capture, a click on the glowing weak spot of a target is a headshot, and a click beside the unit misses first. Light leaves out the shaking and the idle movement. Cinematic shows each fight in slow motion, and in Train the reply waits for its end. Your own next move never waits. When your system asks for less motion, there are none.' }
 ];
 
 // Settings that share one line in the dialog (depth and time limit side by side).
@@ -6523,7 +7106,7 @@ var settingsStatusEl = document.getElementById('settingsStatus');
 var settingsResetAllBtnEl = document.getElementById('settingsResetAllBtn');
 var settingsRowsBuilt = false;
 // Which tab each row lives on (a row id is its group name, or the key of a lone setting).
-var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', agentResigns: 'training', boardTheme: 'account' };
+var SETTINGS_ROW_TAB = { analysis: 'analysis', guardWeakMoveCp: 'analysis', guard: 'analysis', maxDue: 'training', allowChangingFavorites: 'training', highlightBestMove: 'training', agentResigns: 'training', boardTheme: 'account', battleEffects: 'account' };
 var settingsCloseBtnEl = document.getElementById('settingsCloseBtn');
 
 // Pushes resolved values into the engine/guard variables that the code
@@ -6541,7 +7124,10 @@ function applyUserSettings(values) {
   trainAllowChange = values.allowChangingFavorites === 1;
   trainHighlightBest = values.highlightBestMove === 1;
   sparAgentResigns = values.agentResigns !== 0;
+  var effectsChanged = battleEffects !== values.battleEffects;
+  battleEffects = values.battleEffects;
   duoSetTheme(values.boardTheme);
+  if (effectsChanged && battleOn()) renderBoard();  // #4457: ends a running scene, and draws the targets with or without a weak spot
   if (!trainHighlightBest && train && train.bestMove) { train.bestMove = null; render(); }  // turned off while rings are showing
   trainApplyDueCap();
   renderRepertoireStats();
@@ -6790,7 +7376,7 @@ function closeSettingsDialog() {
 // setting still decides: it replaces this as soon as it loads. Signing out forgets it.
 var THEME_CACHE_KEY = 'chessPrepBoard.boardTheme';
 function cachedBoardTheme() {
-  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 || id === 3 ? id : 0; } catch (e) { return 0; }
+  try { var id = Number(localStorage.getItem(THEME_CACHE_KEY)); return id === 1 || id === 2 || id === 3 || id === 4 ? id : 0; } catch (e) { return 0; }
 }
 function cacheBoardTheme(id) {
   try { if (id) localStorage.setItem(THEME_CACHE_KEY, String(id)); else localStorage.removeItem(THEME_CACHE_KEY); } catch (e) { /* the next refresh starts with the default theme */ }
@@ -7624,7 +8210,7 @@ function renderBoard() {
         cell.style.boxShadow = 'inset 0 0 0 4px ' + train.hintColor;
         cell.dataset.hint = 'true';
       }
-      cell.onclick = (function(sq) { return function() { onSquareClick(sq); }; })(sq);
+      cell.onclick = (function(sq) { return function(ev) { onSquareClick(sq, ev); }; })(sq);
       boardEl.appendChild(cell);
     }
   }
@@ -7634,7 +8220,12 @@ function renderBoard() {
       var dest = boardEl.querySelector('[data-square="' + moves[i].to + '"]');
       if (!dest) continue;
       var marker = document.createElement('div');
-      if (moves[i].flags.indexOf('c') !== -1 || moves[i].flags.indexOf('e') !== -1) {
+      if (battleOn()) {  // #4457: arrows, or a target with its weak spot
+        var hit = displayGame.get(moves[i].to);
+        marker.style.cssText = 'position:absolute; inset:0; pointer-events:none;';
+        marker.innerHTML = battleTargetSvg(hit ? hit.type.toUpperCase() : null, !battleShows());
+        if (hit) marker.dataset.battleTarget = hit.type;
+      } else if (moves[i].flags.indexOf('c') !== -1 || moves[i].flags.indexOf('e') !== -1) {
         marker.style.position = 'absolute';
         marker.style.inset = '3px';
         marker.style.border = '3px solid var(--text-danger, #f66)';
@@ -7654,9 +8245,11 @@ function renderBoard() {
     (displayGame.isCheckmate() ? ' - checkmate' : displayGame.isCheck() ? ' - check' : '') +
     (isAtLive() ? '' : ' (viewing move ' + viewPly + ' of ' + game.history().length + ')');
   drawBoardArrow(displayGame.fen());  // right-click arrows, if any are set for this position
+  battleAfterRender(displayGame);  // #4457: the Battle-Zone theme shows a capture that was just played
+  battleRenderFeed(displayGame);   // after it: a headshot is noted there
   var animateMove = pendingMoveAnimation;
   pendingMoveAnimation = null;
-  if (animateMove && isAtLive()) animateMoveOnBoard(animateMove);  // #689
+  if (animateMove && isAtLive() && !battleRuns.some(function(r) { return r.units; })) animateMoveOnBoard(animateMove);  // #689; a Battle-Zone capture moves its unit itself
   return displayGame;
 }
 
@@ -7821,7 +8414,7 @@ function renderNavControls() {
   }
 }
 
-function onSquareClick(sq) {
+function onSquareClick(sq, ev) {
   if (!isAtLive()) return;  // TASK_613: browsing history is read-only
   if (piecesLocked() || dropPending) {  // Train is auto-playing (or a drop is being committed, #1746): nothing can be selected
     if (selected) { selected = null; render(); }
@@ -7830,6 +8423,7 @@ function onSquareClick(sq) {
   var piece = game.get(sq);
   if (selected) {
     if (selected === sq) { selected = null; render(); return; }
+    battleTakeAim(selected, sq, ev, false);  // #4457
     if (attemptMove(selected, sq)) {
       selected = null;
       viewPly = game.history().length;
@@ -8597,7 +9191,7 @@ function trainStep() {
       t.busy = true;
       setTrainMessage('Playing your known moves...');
       var lineId = t.lineId;
-      t.opponentTimer = setTimeout(function() {
+      battleReply(t, lineId, function() {
         if (train !== t || t.lineId !== lineId) return;
         playAnimatedMove(known);  // #689
         t.busy = false;
@@ -8631,7 +9225,7 @@ async function trainOpponentMove(t, lineId) {
   if (targetMove) {
     var targetEnd = trainOpponentMoveEndsLine(t, targetMove, t.gapPending);
     if (targetEnd) return trainEndLine(targetEnd);
-    t.opponentTimer = setTimeout(function() {
+    battleReply(t, lineId, function() {
       if (train !== t || t.lineId !== lineId) return;
       playAnimatedMove(targetMove);  // #689
       t.busy = false;
@@ -8663,7 +9257,7 @@ async function trainOpponentMove(t, lineId) {
   var pick = trainPick(choices, Math.random());
   var pickEnd = trainOpponentMoveEndsLine(t, pick.san, pick.gap);
   if (pickEnd) return trainEndLine(pickEnd);
-  t.opponentTimer = setTimeout(function() {
+  battleReply(t, lineId, function() {
     if (train !== t || t.lineId !== lineId) return;
     playAnimatedMove(pick.san);  // #689
     t.gapPending = pick.gap;
@@ -8689,10 +9283,7 @@ function trainEndLine(message) {
   t.hintSquare = null;
   setTrainMessage(message + ' Next line...');
   var lineId = t.lineId;
-  t.lineTimer = setTimeout(function() {
-    if (train !== t || t.lineId !== lineId) return;
-    trainNextLine(t);
-  }, TRAIN_CONFIG.lineEndPauseMs);
+  battleReply(t, lineId, function() { trainNextLine(t); }, TRAIN_CONFIG.lineEndPauseMs, 'lineTimer');
 }
 
 // Back to the root and on to the next line (after trainEndLine's pause, or a finished spar game).
@@ -9092,7 +9683,7 @@ async function sparOpponentMove(t, lineId) {
   }
   sp.log.push(entry);
   var wait = Math.max(0, SPAR_CONFIG.moveDelayMs - (Date.now() - started));
-  t.opponentTimer = setTimeout(function() {
+  battleReply(t, lineId, function() {
     if (train !== t || t.lineId !== lineId) return;
     playAnimatedMove(entry.san);
     viewPly = game.history().length;
