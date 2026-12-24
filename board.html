@@ -224,7 +224,9 @@ body[data-board-night] { --bg-secondary:#121a15; --border-strong:#2f4236; --batt
 .battleLayer[data-shot="miss"] > b { color:#f2ead2; font-size:calc(.24 * var(--square-size, 44px)); }
 .battleSays > b { opacity:1; transform:translate(-50%, -50%); transition:transform .08s ease-out, opacity .08s; }
 
-#leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; }
+/* Beside the board the left column scrolls on its own, like the right one: its content must not make the page taller than the window (#4555). */
+#leftPanel { grid-area:left; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
+#leftPanel > * { flex:none; }
 #sidePanel { grid-area:right; display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; align-self:stretch; contain:size; overflow-y:auto; }
 .panelCard { box-sizing:border-box; padding:10px 12px; border-radius:8px; background:var(--bg-secondary, #262626); border:1px solid var(--border-strong, #666); }
 .paneTitle { font-size:13px; font-weight:600; color:var(--text-primary, #eee); }
@@ -232,15 +234,15 @@ body[data-board-night] { --bg-secondary:#121a15; --border-strong:#2f4236; --batt
 #movesHeader { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
 #moveList { flex:1 1 0; min-height:120px; overflow-y:auto; font-size:14px; line-height:1.7; color:var(--text-primary, #eee); }
 /* A long game scrolls, but without the browser's wide white bar (#4555): with a mouse, a thin bar shows only while the pointer or the keyboard is there. */
-#moveList, #sidePanel { scrollbar-width:thin; scrollbar-color:var(--text-secondary, #aaa) transparent; }
-@media (hover: hover) { #moveList:not(:hover, :focus-visible), #sidePanel:not(:hover, :focus-visible) { scrollbar-color:transparent transparent; } }
+:is(#moveList, #sidePanel, #leftPanel, #gamesList, #historyList, #missedList) { scrollbar-width:thin; scrollbar-color:var(--text-secondary, #aaa) transparent; }
+@media (hover: hover) { :is(#moveList, #sidePanel, #leftPanel, #gamesList, #historyList, #missedList):not(:hover, :focus-visible) { scrollbar-color:transparent transparent; } }
 .moveRow { display:grid; grid-template-columns:2.6em minmax(0, 1fr) minmax(0, 1fr); align-items:center; }
 .mvStart { display:inline-block; padding:1px 6px; margin-bottom:2px; border-radius:3px; }
 .mv:hover { background:rgba(127, 127, 127, 0.28); }
 @media (max-width: 1099px) {
   #boardLayout { --board-col:clamp(352px, calc(100% - 260px - var(--gap)), 596px);
     grid-template-columns:var(--board-col) minmax(0, 1fr); grid-template-areas:"board right" "left left"; }
-  #leftPanel { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); align-items:start; }
+  #leftPanel { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); align-items:start; contain:none; overflow-y:visible; }
 }
 @media (max-width: 699px) {
   #boardLayout { grid-template-columns:minmax(0, 1fr); grid-template-areas:"board" "right" "left"; }
@@ -421,7 +423,7 @@ Analysis
   (.github/scripts/sync_shared_board.py) replaces the next line with the
   chess-prep commit and its time - keep it exactly as written.
 */
-var BOARD_BUILD = "e8293b6 \u00b7 2026-12-24 04:59 UTC";
+var BOARD_BUILD = "79c139f \u00b7 2026-12-24 05:12 UTC";
 document.getElementById('buildStamp').textContent =
   BOARD_BUILD === 'dev' ? 'Version: local copy (not deployed)' : 'Version ' + BOARD_BUILD;
 var INITIAL_FEN = '';
